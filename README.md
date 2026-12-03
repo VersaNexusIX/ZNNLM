@@ -4,7 +4,7 @@
 
 # ZNNLM — Zig and Nim Language Merge
 
-[![Version](https://img.shields.io/badge/version-1.0.0-111317?style=flat-square&labelColor=C6FF00&color=111317)](VERSION)
+[![Version](https://img.shields.io/badge/version-1.0.1-111317?style=flat-square&labelColor=C6FF00&color=111317)](VERSION)
 [![License](https://img.shields.io/badge/license-Apache%202.0-111317?style=flat-square)](LICENSE)
 [![Core](https://img.shields.io/badge/core-Zig%200.16%20%2B%20Nim%202.x-111317?style=flat-square)](docs/ZNNLM-Architecture.md)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Termux%20ARM64-111317?style=flat-square)](docs/GETTING-STARTED.md)
@@ -75,13 +75,13 @@ pub fn main() void {
 | `znnlm init <file.zn>` | Create a starter `.zn` module |
 | `znnlm doctor` | Inspect local toolchain availability |
 | `znnlm clean` | Remove `.znnlm-cache` and temporary outputs |
-| `znnlm version` | Print `ZNNLM 1.0.0` |
+| `znnlm version` | Print `ZNNLM 1.0.1` |
 
 ## Benchmark Snapshot
 
 Measured on Linux `6.12.105+` x86_64 (Intel Xeon Platinum 8481C, median of 3 runs, verified identical checksums):
 
-| Workload | C11 Raw (`gcc -O2`) | **ZNNLM 1.0.0 Hardened** | Node.js v18 | Python 3.11 |
+| Workload | C11 Raw (`gcc -O2`) | **ZNNLM 1.0.1 Hardened** | Node.js v18 | Python 3.11 |
 |---|---:|---:|---:|---:|
 | **ISA 1976 Flight Physics (300k steps)** | 30.04 ms | **30.08 ms (+0.13%)** | 77.43 ms (2.57x) | 212.69 ms (7.07x) |
 | **64-bit Bit-Packed + Overflow (50M iters)** | 18.86 ms | **34.91 ms** | ~49,923 ms (~1,430x) | ~16,974 ms (~486x) |
@@ -94,6 +94,7 @@ Full methodology and comparison tables are available in [`docs/ZNNLM-Benchmark-P
 - [`docs/LANGUAGE-GUIDE.md`](docs/LANGUAGE-GUIDE.md) — `.zn` syntax, contracts, bit-width types, and Zig/Nim imports
 - [`docs/ZNNLM-Architecture.md`](docs/ZNNLM-Architecture.md) — 4-stage pipeline, cross-heap safety, and differentiating components
 - [`docs/CLI-REFERENCE.md`](docs/CLI-REFERENCE.md) — Complete CLI flags, exit codes, and environment variables
+- [`docs/COMPARISON.md`](docs/COMPARISON.md) — Empirical ReleaseSafe benchmarks (ZNNLM 1.0.1 vs Rust 1.99.1 & 6-language matrix)
 - [`docs/ZNNLM-Benchmark-Presentation.md`](docs/ZNNLM-Benchmark-Presentation.md) — Benchmarks and ecosystem comparison
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — Contribution workflow and coding standards
 - [`SECURITY.md`](SECURITY.md) — Vulnerability disclosure policy

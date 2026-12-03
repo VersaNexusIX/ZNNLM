@@ -2,6 +2,13 @@
 
 All notable changes to **ZNNLM** are documented in this file.
 
+## [1.0.1] - 2026-12-03
+
+### Improved
+- Enabled `-fstrip`, `-mcpu=native`, persistent `--global-cache-dir` (`$HOME/.cache/znnlm`), and local `--cache-dir` in Zig Core object compilation for significantly smaller binaries, faster warm rebuilds, and native CPU instruction tuning while preserving `-OReleaseSafe`.
+- Added `-d:release --passC:-O3` alongside strict `--checks:on --boundChecks:on --overflowChecks:on --rangeChecks:on` in the Nim Safe Auto-Bridge.
+- Hardened native linking with `-O3 -s -Wl,--gc-sections -fstack-protector-strong -Wl,-z,relro,-z,now` (Full RELRO + stripped dead sections + NX stack).
+
 ## [1.0.0] - 2026-12-03
 
 ### Added

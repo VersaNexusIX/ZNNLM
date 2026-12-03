@@ -1,10 +1,10 @@
 {
   "name": "ZNNLM",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "sha256": {
-    "Makefile": "ea4c66ada61bf79d960b9a940d9d5b28269a85cbb6aa03e5842ce99a4beaa9ff",
-    "README.md": "99e176c7d0869933c658920e97648d44328b21e3dff31a17bbb4a87e48c9445a",
-    "VERSION": "59854984853104df5c353e2f681a15fc7924742f9a2e468c29af248dce45ce03",
+    "Makefile": "334ab088a4fddae5536beb703847241b2574c4322547b8a28c62bdd9db4134c2",
+    "README.md": "7aa41d0e5349912d85db0feb2cd3dbf2c4dd0e8af5217f7eccc65dc8ca62f7d4",
+    "VERSION": "44e161e4495cac2cf7858043e9e6418e9579f0ddcfae826f9a372622968ce066",
     "docs/ZNNLM-Architecture.md": "a673ad0b7ee6aa3ff381aa0d7d1861a91ad5f29d7698b11aa778de37321e9325",
     "docs/ZNNLM-Benchmark-Presentation.md": "357fcc5ad9cb7588d028e6c44878599d36f01013fcbfef25ffbf2a3d98e7b6c9",
     "examples/flight_sim.zn": "7d2dca22ed76ffd7cdb05bea5eb92fe44cede5dafb4afb6e93b7a6461fe5c8af",
@@ -14,18 +14,19 @@
     "examples/zig_math.zig": "d09fbea904a111b32c20273cee4c192a5b607feb892a84f6d87c9053fbaeb49f",
     "nim_core/build_all.sh": "710bc49fce9cb81395f264e9b6e2227b3c22858bf7b1236735942c5314984540",
     "nim_core/koch.nim": "fd85c8d75550cc651354d0bb003cf887667d86a0145d936c4f73ed47280b0911",
-    "src/znnlm_driver.c": "4b4793a168214ad292ba19f7aabf21c96e162fbcb649f70aad2d3ee3daea1777",
+    "src/znnlm_driver.c": "edcd8dc6d3a1985eb5100ee0358647f03605c3701cdd506fbe756d9206b2315a",
     "LICENSE": "6868ea5f7d973c144fb1c0a3c5fdeafd896541d1e8eeba1c318c4a023dd95ba6",
     "NOTICE": "f5455368f42d4f79bfb45b5aea7c5a59f402cb34f01b01b400277d676dfd1744",
     "CONTRIBUTING.md": "88826c40432fbab4159a7d853eb203e4e9524736ddbc499329149f19fa0f3d36",
     "SECURITY.md": "9727f0232c9f13b078e0e699efa11a590ed6c36dec6cf18348fe76a08cd3c17e",
     "CODE_OF_CONDUCT.md": "1e35cdad1bc1a7a0b76db3d7f1072c768358e87d5c7672412ac17acebf939fd0",
-    "CHANGELOG.md": "959643c7e21f105a84fa6180d185d075704eb3d020eb26c8f34e140ac7d158fc",
+    "CHANGELOG.md": "7f2001de04f35d55ad6c64e0d3312eb9b3541e535d275b9d742b87a672f38500",
     ".gitignore": "2f5654683534a851d9c5b112dfe3d2136277da1f25c21c20a9d14d7837a71219",
     ".github/workflows/ci.yml": "801438df58e9729eaa0d7742a3d35d1120f6d48cc8a2af363f8af327444e73f7",
     "docs/GETTING-STARTED.md": "6aa96d79d1a0b3e01e29c72e48d5a7bcf958b0617392b8cf90e9ffebe602901a",
     "docs/LANGUAGE-GUIDE.md": "1607b0823b2235045864e06d84c87ca9e90be6073237528c99313581b1986ae1",
-    "docs/CLI-REFERENCE.md": "b2da710b58c3a7eb0c7a8c8356ad199f48c5995d2680e8e8fe492ce56342f444"
+    "docs/CLI-REFERENCE.md": "b2da710b58c3a7eb0c7a8c8356ad199f48c5995d2680e8e8fe492ce56342f444",
+    "docs/COMPARISON.md": "165b6c9c5b6c9e4f4c1c65f7fe7f3720bc9567b6106f1c26d2a52bb47cff3744"
   },
   "repository": "https://github.com/VersaNexusIX/ZNNLM",
   "license": "Apache-2.0"

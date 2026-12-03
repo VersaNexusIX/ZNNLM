@@ -12,7 +12,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define ZNNLM_VERSION "1.0.0"
+#define ZNNLM_VERSION "1.0.1"
 #define MAX_IMPORTS 32
 #define MAX_EXPORTS 64
 #define MAX_LINE 1024
@@ -712,8 +712,8 @@ static void compile_znnlm(const char *input_path, const char *output_bin, bool r
             snprintf(out_flag, sizeof(out_flag), "-o:%.450s", nim_imports[i].lib_out);
             generate_safe_nim_wrapper(&nim_imports[i], wrapped);
             char *nim_argv[] = {
-                nim_bin, "c", "--app:staticlib", "--noMain", "--mm:orc",
-                "--passC:-fPIC", "--checks:on", "--boundChecks:on",
+                nim_bin, "c", "-d:release", "--app:staticlib", "--noMain", "--mm:orc",
+                "--passC:-fPIC", "--passC:-O3", "--checks:on", "--boundChecks:on",
                 "--overflowChecks:on", "--rangeChecks:on", "--threads:on",
                 "--panics:on", "--hints:off", out_flag, wrapped, NULL
             };
@@ -728,24 +728,42 @@ static void compile_znnlm(const char *input_path, const char *output_bin, bool r
 
     char zig_bin[MAX_PATH_LEN] = {0};
     resolve_zig_tool(zig_bin, sizeof(zig_bin));
+    mkdir(".znnlm-cache/zig", 0700);
+    char global_cache[MAX_PATH_LEN] = ".znnlm-cache/global";
+    const char *home_env = getenv("HOME");
+    if (home_env && home_env[0] == '/' && strlen(home_env) < 380) {
+        char base_cache[MAX_PATH_LEN];
+        snprintf(base_cache, sizeof(base_cache), "%.380s/.cache", home_env);
+        mkdir(base_cache, 0700);
+        snprintf(global_cache, sizeof(global_cache), "%.380s/.cache/znnlm", home_env);
+        mkdir(global_cache, 0700);
+    } else {
+        mkdir(global_cache, 0700);
+    }
     char *zig_argv[] = {
-        zig_bin, "build-obj", "-OReleaseSafe", "-fPIC",
+        zig_bin, "build-obj", "-OReleaseSafe", "-fPIC", "-fstrip", "-mcpu=native",
+        "--cache-dir", ".znnlm-cache/zig", "--global-cache-dir", global_cache,
         "-femit-bin=.znnlm-cache/main.o", ".znnlm-cache/main.zig", NULL
     };
-    if (run_stage_animated(3, 4, "Zig Core Object (-OReleaseSafe)", zig_argv) != 0) {
+    if (run_stage_animated(3, 4, "Zig Core (-OReleaseSafe -mcpu=native)", zig_argv) != 0) {
         die("Zig core object compilation failed");
     }
 
     FILE *tls_f = open_secure_write(".znnlm-cache/tls_align.S");
-    fprintf(tls_f, ".section .tbss,\"awT\",@nobits\n.p2align 6\n.space 64\n.section .note.GNU-stack,\"\",@progbits\n");
+    fprintf(tls_f, ".section .tbss,\"awT\",@nobits\n.globl znnlm_bionic_tls_pad\n.p2align 6\nznnlm_bionic_tls_pad:\n.space 64\n.section .note.GNU-stack,\"\",@progbits\n");
     fclose(tls_f);
 
-    char *link_argv[MAX_IMPORTS + 16];
+    char *link_argv[MAX_IMPORTS + 24];
     int argc_l = 0;
     link_argv[argc_l++] = "gcc";
-    link_argv[argc_l++] = "-O2";
+    link_argv[argc_l++] = "-O3";
     link_argv[argc_l++] = "-fPIC";
+    link_argv[argc_l++] = "-fstack-protector-strong";
     link_argv[argc_l++] = "-pthread";
+    link_argv[argc_l++] = "-s";
+    link_argv[argc_l++] = "-Wl,--gc-sections";
+    link_argv[argc_l++] = "-Wl,-u,znnlm_bionic_tls_pad";
+    link_argv[argc_l++] = "-Wl,-z,relro,-z,now";
     link_argv[argc_l++] = ".znnlm-cache/main.o";
     link_argv[argc_l++] = ".znnlm-cache/tls_align.S";
     for (int i = 0; i < nim_count; i++) {

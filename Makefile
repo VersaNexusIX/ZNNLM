@@ -4,7 +4,7 @@ SHELL := bash
 .DELETE_ON_ERROR:
 
 ROOT_DIR := $(CURDIR)
-VERSION := 1.0.0
+VERSION := 1.0.1
 PREFIX ?= /usr/local
 CC ?= gcc
 BIN := znnlm
