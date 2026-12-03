@@ -1,0 +1,12 @@
+import nim "examples/nim_math.nim"
+import zig "examples/zig_math.zig"
+
+pub fn main() void {
+    const a: i64 = 40;
+    const b: i64 = 2;
+    requires(a > 0 and b > 0);
+    const sum = nim_math.addSafe(a, b);
+    const total = zig_math.multiplySafe(sum, 10);
+    ensures(total == 420);
+    std.debug.print("ZNNLM result = {d}\n", .{total});
+}

@@ -1,0 +1,22 @@
+name: ZNNLM CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ZNNLM driver
+        run: make
+      - name: Verify version and examples
+        run: |
+          ./znnlm --version
+          ./znnlm doctor
+          ./znnlm check examples/hello_merge.zn
+          ./znnlm check examples/flight_sim.zn
+          ./znnlm check examples/impossible_znnlm.zn

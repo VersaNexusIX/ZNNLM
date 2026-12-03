@@ -1,0 +1,9 @@
+ZNNLM (Zig and Nim Language Merge)
+Copyright 2026 VersaNexusIX
+Repository: https://github.com/VersaNexusIX/ZNNLM
+
+This product is licensed under the Apache License, Version 2.0.
+
+This distribution incorporates upstream source components under their respective licenses:
+- Zig Programming Language (MIT License) — bundled under src/, lib/, stage1/, and build files.
+- Nim Programming Language (MIT License) — bundled under nim_core/ (see nim_core/copying.txt).

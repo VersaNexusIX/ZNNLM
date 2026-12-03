@@ -1,0 +1,52 @@
+import nim "examples/nim_math.nim"
+import zig "examples/zig_math.zig"
+
+const WirePacket = packed struct(u64) {
+    version: u7,
+    account_id: u19,
+    shard_id: u13,
+    amount: u25,
+};
+
+fn buildComptimeMixTable() [16]u64 {
+    @setEvalBranchQuota(2000);
+    var table: [16]u64 = undefined;
+    for (0..16) |i| {
+        const x: u64 = @intCast(i + 1);
+        table[i] = (x *% 0x9E3779B97F4A7C15) ^ (x << 13);
+    }
+    return table;
+}
+
+const MIX_TABLE = buildComptimeMixTable();
+
+fn sealPacket(comptime T: type, pkt: T) u64 {
+    comptime {
+        if (@bitSizeOf(T) != 64) @compileError("Packet must be exactly 64 bits");
+    }
+    const raw: u64 = @bitCast(pkt);
+    const idx: usize = @intCast(pkt.version & 15);
+    return raw ^ MIX_TABLE[idx];
+}
+
+pub fn main() void {
+    const base_a: i64 = 1250;
+    const bonus_b: i64 = 350;
+    requires(base_a > 0 and bonus_b > 0);
+    const nim_sum = nim_math.addSafe(base_a, bonus_b);
+    const zig_scaled = zig_math.multiplySafe(nim_sum, 10);
+    requires(zig_scaled > 0 and zig_scaled <= 33_554_431);
+    const pkt = WirePacket{
+        .version = 5,
+        .account_id = 409_123,
+        .shard_id = 4097,
+        .amount = @intCast(zig_scaled),
+    };
+    const raw_bits: u64 = @bitCast(pkt);
+    const sealed = sealPacket(WirePacket, pkt);
+    const unsealed: WirePacket = @bitCast(sealed ^ MIX_TABLE[@intCast(pkt.version & 15)]);
+    ensures(unsealed.version == 5 and unsealed.account_id == 409_123);
+    ensures(unsealed.shard_id == 4097 and unsealed.amount == 16_000);
+    ensures(@as(u64, @bitCast(unsealed)) == raw_bits);
+    std.debug.print("ZNNLM 64-bit packed packet verified amount={d}\n", .{unsealed.amount});
+}
