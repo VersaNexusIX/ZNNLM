@@ -2,20 +2,31 @@
 
 All notable changes to **ZNNLM** are documented in this file.
 
+## [1.1.0] - 2026-12-05
+
+### Added
+- **Installed Native System Libraries (`use sys`, `use gpu`, `use math`)**: `make install` installs core standard libraries to `$(PREFIX)/lib/znnlm/` with allowlisted, `O_NOFOLLOW` fail-closed resolution from any directory.
+- **Heterogeneous Compute Runtime (`znnlm_gpu.zig`)**:
+  - Hybrid Spin-Then-Futex `ThreadPool` (`std.os.linux.SYS.futex`, 0% idle CPU, full online core detection across Linux glibc and Android Bionic).
+  - Explicit 4-wide NEON/AVX SIMD kernels (`@Vector(4, u32)`, `@Vector(4, f32)`).
+  - Persistent cached `VulkanSession` compute pipeline (SPIR-V 1.0 shader modules, mapped storage buffers, descriptor sets, hardware `VK_QUERY_TYPE_TIMESTAMP`, and 10-second finite fence timeout) via `dlopen` without SDK headers.
+  - Multi-GPU runtime probing (Vulkan, OpenCL, CUDA, ROCm HIP) and `znnlm gpu` CLI command.
+  - Self-calibrating `ExecutionPlanner` (`select()` + `observe()`) choosing `CPU_SINGLE`, `CPU_SIMD_PARALLEL`, or `GPU_VULKAN`.
+- **Scientific Math & High-Speed Primitives (`znnlm_math.zig`, `znnlm_sys.zig`)**:
+  - Exact `Rational` (`i128/i128`), `Dual128` forward-mode automatic differentiation, `newtonRootF128`, `simpsonIntegrateF128`, quad-precision `solveLinearF128`, and `Complex64` Radix-2 FFT/IFFT.
+  - Hardware ARM64 `crc32cx`/`crc32cb` with Slicing-by-8 fallback, register-unrolled 4-limb Curve25519, overflow-bounded `parseU64Safe`, SIMD `skipSpaces`, and fail-closed `rleCompressSafe`/`rleDecompressSafe`.
+- **Parallel Compilation & Hardening**:
+  - Concurrent Stage 2 Nim Auto-Bridge and Stage 3 Zig Core compilation in `src/znnlm_driver.c`.
+  - Fail-closed SPIR-V magic/size validation, `<= 256 MB` GPU buffer cap, and hardened C11 driver flags (`PIE`, `NX`, `Full RELRO`, `-fstack-protector-strong`, `-D_FORTIFY_SOURCE=2`).
+  - Streamlined CLI home screen focused on essential commands.
+
 ## [1.0.1] - 2026-12-03
 
-### Improved
-- Enabled `-fstrip`, `-mcpu=native`, persistent `--global-cache-dir` (`$HOME/.cache/znnlm`), and local `--cache-dir` in Zig Core object compilation for significantly smaller binaries, faster warm rebuilds, and native CPU instruction tuning while preserving `-OReleaseSafe`.
-- Added `-d:release --passC:-O3` alongside strict `--checks:on --boundChecks:on --overflowChecks:on --rangeChecks:on` in the Nim Safe Auto-Bridge.
-- Hardened native linking with `-O3 -s -Wl,--gc-sections -fstack-protector-strong -Wl,-z,relro,-z,now` (Full RELRO + stripped dead sections + NX stack).
+### Added
+- Native Android ARM64 (Termux) Bionic `PT_TLS` 64-byte alignment pinning and `-OReleaseSafe` parity builds.
+- Complete English repository documentation and Apache License 2.0 notices.
 
 ## [1.0.0] - 2026-12-03
 
 ### Added
-- Unified `znnlm` / `ZNNLM` native driver (`src/znnlm_driver.c`) with 4-stage animated compilation UI and monochrome + lime-acid ASCII Home menu.
-- Automatic dual-ecosystem import translation for `.nim` and `.zig` modules with atomic `NimMain()` initialization.
-- Core safety modules `src/znnlm.zig`, `lib/std/znnlm.zig`, and `nim_core/znnlm_nim_bridge.nim` featuring `AbiSlice`, `SafePtr`, `HeapOwner`, `Distinct` taint types, and `LinearBuffer`.
-- Local source bootstrapping for Zig Core and Nim Core plus interactive consent-based Z3 installation.
-- Android ARM64 Termux Bionic support (`-fPIC`, system linker integration, 64-byte aligned ELF `.tbss` shim, and NX stack note).
-- Bundled examples: `hello_merge.zn`, `flight_sim.zn` (ISA 1976 + RK4), and `impossible_znnlm.zn`.
-- Full English documentation suite and Apache 2.0 licensing.
+- Initial ZNNLM release merging Zig Core and Nim Safe Auto-Bridge with `requires`/`ensures` contracts and hardened C11 driver.

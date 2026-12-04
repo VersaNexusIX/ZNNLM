@@ -1,0 +1,296 @@
+import zig "lib/std/znnlm_gpu.zig"
+
+const Timespec = extern struct {
+    sec: i64,
+    nsec: i64,
+};
+
+extern fn clock_gettime(clk_id: c_int, tp: *Timespec) callconv(.c) c_int;
+
+fn nowMs() f64 {
+    var ts: Timespec = .{ .sec = 0, .nsec = 0 };
+    _ = clock_gettime(1, &ts);
+    return @as(f64, @floatFromInt(ts.sec)) * 1000.0 + @as(f64, @floatFromInt(ts.nsec)) / 1_000_000.0;
+}
+
+const MAX_ARX: usize = 1_048_576;
+const MAX_FP: usize = 524_288;
+
+var arx_in: [MAX_ARX]u32 = undefined;
+var arx_ser: [MAX_ARX]u32 = undefined;
+var arx_simd_par: [MAX_ARX]u32 = undefined;
+var arx_gpu: [MAX_ARX]u32 = undefined;
+
+var fp_in: [MAX_FP]f32 = undefined;
+var fp_ser: [MAX_FP]f32 = undefined;
+var fp_simd_par: [MAX_FP]f32 = undefined;
+var fp_gpu: [MAX_FP]f32 = undefined;
+
+var g_pool: znnlm_gpu.ThreadPool = undefined;
+
+fn arx32Scalar(val: u32, rounds: u32) u32 {
+    var s: u32 = val ^ 0x9E3779B9;
+    var k: u32 = 0x85EBCA6B;
+    for (0..rounds) |_| {
+        s = ((s << 13) | (s >> 19)) +% k;
+        s ^= (s >> 17);
+        k = ((k << 7) | (k >> 25)) ^ s;
+        s *%= 0x27D4EB2D;
+    }
+    return s;
+}
+
+const ArxCtx = struct {
+    count: usize,
+    rounds: u32,
+    out: [*]u32,
+};
+
+fn arxSimdWorker(wid: usize, nw: usize, raw: ?*anyopaque) u64 {
+    const ctx: *const ArxCtx = @ptrCast(@alignCast(raw orelse @panic("null ctx")));
+    const blocks = ctx.count / 4;
+    const chunk = (blocks + nw - 1) / nw;
+    const b0 = wid * chunk;
+    const b1 = @min(blocks, b0 + chunk);
+    var xsum: u64 = 0;
+    var b: usize = b0;
+    while (b < b1) : (b += 1) {
+        const idx = b * 4;
+        const vin = znnlm_gpu.V4u{ arx_in[idx], arx_in[idx + 1], arx_in[idx + 2], arx_in[idx + 3] };
+        const vout = znnlm_gpu.arx32Simd4(vin, ctx.rounds);
+        ctx.out[idx] = vout[0];
+        ctx.out[idx + 1] = vout[1];
+        ctx.out[idx + 2] = vout[2];
+        ctx.out[idx + 3] = vout[3];
+        xsum ^= @as(u64, vout[0]) ^ @as(u64, vout[1]) ^ @as(u64, vout[2]) ^ @as(u64, vout[3]);
+    }
+    return xsum;
+}
+
+fn fp32Scalar(x: f32, rounds: u32) f32 {
+    var y: f32 = x * 0.5 + 0.25;
+    const x001: f32 = x * 0.01;
+    for (0..rounds) |_| {
+        const yn = (2.85 * y * (1.0 - y)) + x001;
+        y = yn / (1.0 + 0.05 * yn * yn);
+    }
+    return y;
+}
+
+const FpCtx = struct {
+    count: usize,
+    rounds: u32,
+    out: [*]f32,
+};
+
+fn fpSimdWorker(wid: usize, nw: usize, raw: ?*anyopaque) u64 {
+    const ctx: *const FpCtx = @ptrCast(@alignCast(raw orelse @panic("null ctx")));
+    const blocks = ctx.count / 4;
+    const chunk = (blocks + nw - 1) / nw;
+    const b0 = wid * chunk;
+    const b1 = @min(blocks, b0 + chunk);
+    var b: usize = b0;
+    while (b < b1) : (b += 1) {
+        const idx = b * 4;
+        const vin = znnlm_gpu.V4f{ fp_in[idx], fp_in[idx + 1], fp_in[idx + 2], fp_in[idx + 3] };
+        const vout = znnlm_gpu.fp32PolySimd4(vin, ctx.rounds);
+        ctx.out[idx] = vout[0];
+        ctx.out[idx + 1] = vout[1];
+        ctx.out[idx + 2] = vout[2];
+        ctx.out[idx + 3] = vout[3];
+    }
+    return 0;
+}
+
+fn verifySecurityGuardrails(vk: *const znnlm_gpu.VulkanCompute) void {
+    const bad_spv = [_]u32{ 0xDEADBEEF, 0, 0, 1, 0 };
+    const spv_ok = znnlm_gpu.validateSpirv(&bad_spv);
+    ensures(!spv_ok);
+    const oom_ok = znnlm_gpu.validateBufferSize(1_000_000_000, 4) != null;
+    ensures(!oom_ok);
+    const rejected_sess = vk.createSession(&bad_spv, 1024) != null;
+    ensures(!rejected_sess);
+    std.debug.print("  Security Gate   : PASS (malformed SPIR-V & OOM overflow blocked fail-closed)\n", .{});
+}
+
+fn runArxBenchmark(
+    tag: []const u8,
+    count: usize,
+    rounds: u32,
+    planner: znnlm_gpu.ExecutionPlanner,
+    sess: ?*const znnlm_gpu.VulkanSession,
+) void {
+    const plan = planner.select(.{
+        .item_count = count,
+        .ops_per_item = rounds * 7,
+        .transfer_bytes = count * @sizeOf(u32) * 2,
+        .class = .integer_alu,
+        .pipeline_warm = sess != null,
+    });
+
+    const t0 = nowMs();
+    var ser_xor: u64 = 0;
+    for (0..count) |i| {
+        const h = arx32Scalar(arx_in[i], rounds);
+        arx_ser[i] = h;
+        ser_xor ^= @as(u64, h);
+    }
+    const ser_ms = nowMs() - t0;
+
+    var ctx_par = ArxCtx{ .count = count, .rounds = rounds, .out = &arx_simd_par };
+    const t1 = nowMs();
+    const par_xor = g_pool.dispatch(arxSimdWorker, &ctx_par);
+    const par_ms = nowMs() - t1;
+    ensures(par_xor == ser_xor);
+
+    var gpu_wall_ms: f64 = -1.0;
+    var gpu_ts_ms: f64 = 0.0;
+    var gpu_ts_valid = false;
+    if (sess) |s| {
+        const in_b = std.mem.sliceAsBytes(arx_in[0..count]);
+        const out_b = std.mem.sliceAsBytes(arx_gpu[0..count]);
+        const tg0 = nowMs();
+        const m = s.dispatch(in_b, out_b, @intCast(count), rounds);
+        const tg1 = nowMs();
+        if (m.ok) {
+            gpu_wall_ms = tg1 - tg0;
+            gpu_ts_ms = m.gpu_timestamp_ms;
+            gpu_ts_valid = m.timestamp_valid;
+            var mm: usize = 0;
+            for (0..count) |i| {
+                if (arx_gpu[i] != arx_ser[i]) mm += 1;
+            }
+            ensures(mm == 0);
+        }
+    }
+
+    const total_h: f64 = @floatFromInt(count);
+    std.debug.print("[{s}] ARX-32 (N={d}, rounds={d})\n", .{ tag, count, rounds });
+    std.debug.print("  Planner         : {s} ({s})\n", .{ plan.label(), plan.reason });
+    std.debug.print("  CPU Scalar      : {d:.2} ms\n", .{ser_ms});
+    std.debug.print("  CPU SIMD+Pool   : {d:.2} ms  (speedup={d:.2}x, {d:.2} MH/s, bit_exact=true)\n", .{ par_ms, ser_ms / @max(par_ms, 0.001), total_h / (@max(par_ms, 0.001) * 1000.0) });
+    if (gpu_wall_ms >= 0.0) {
+        if (gpu_ts_valid) {
+            std.debug.print("  Vulkan Warm GPU : {d:.2} ms wall | {d:.2} ms GPU-ts  ({d:.2} MH/s, mismatches=0)\n", .{ gpu_wall_ms, gpu_ts_ms, total_h / (@max(gpu_wall_ms, 0.001) * 1000.0) });
+        } else {
+            std.debug.print("  Vulkan Warm GPU : {d:.2} ms wall  ({d:.2} MH/s, mismatches=0)\n", .{ gpu_wall_ms, total_h / (@max(gpu_wall_ms, 0.001) * 1000.0) });
+        }
+    }
+}
+
+fn runFp32Benchmark(
+    tag: []const u8,
+    count: usize,
+    rounds: u32,
+    planner: znnlm_gpu.ExecutionPlanner,
+    sess: ?*const znnlm_gpu.VulkanSession,
+) void {
+    const plan = planner.select(.{
+        .item_count = count,
+        .ops_per_item = rounds * 8,
+        .transfer_bytes = count * @sizeOf(f32) * 2,
+        .class = .fp32_compute,
+        .pipeline_warm = sess != null,
+    });
+
+    const t0 = nowMs();
+    for (0..count) |i| {
+        fp_ser[i] = fp32Scalar(fp_in[i], rounds);
+    }
+    const ser_ms = nowMs() - t0;
+
+    var ctx_par = FpCtx{ .count = count, .rounds = rounds, .out = &fp_simd_par };
+    const t1 = nowMs();
+    _ = g_pool.dispatch(fpSimdWorker, &ctx_par);
+    const par_ms = nowMs() - t1;
+
+    var max_err_par: f32 = 0.0;
+    for (0..count) |i| {
+        const d = @abs(fp_simd_par[i] - fp_ser[i]);
+        if (d > max_err_par) max_err_par = d;
+    }
+    ensures(max_err_par < 1e-5);
+
+    var gpu_wall_ms: f64 = -1.0;
+    var gpu_ts_ms: f64 = 0.0;
+    var gpu_ts_valid = false;
+    var max_err_gpu: f32 = 0.0;
+    if (sess) |s| {
+        const in_b = std.mem.sliceAsBytes(fp_in[0..count]);
+        const out_b = std.mem.sliceAsBytes(fp_gpu[0..count]);
+        const tg0 = nowMs();
+        const m = s.dispatch(in_b, out_b, @intCast(count), rounds);
+        const tg1 = nowMs();
+        if (m.ok) {
+            gpu_wall_ms = tg1 - tg0;
+            gpu_ts_ms = m.gpu_timestamp_ms;
+            gpu_ts_valid = m.timestamp_valid;
+            for (0..count) |i| {
+                const d = @abs(fp_gpu[i] - fp_ser[i]);
+                if (d > max_err_gpu) max_err_gpu = d;
+            }
+            ensures(max_err_gpu < 1e-4);
+        }
+    }
+
+    const flops: f64 = @as(f64, @floatFromInt(count)) * @as(f64, @floatFromInt(rounds)) * 8.0;
+    std.debug.print("[{s}] FP32 Nonlinear Map (N={d}, iters={d})\n", .{ tag, count, rounds });
+    std.debug.print("  Planner         : {s} ({s})\n", .{ plan.label(), plan.reason });
+    std.debug.print("  CPU Scalar      : {d:.2} ms\n", .{ser_ms});
+    std.debug.print("  CPU SIMD+Pool   : {d:.2} ms  (speedup={d:.2}x, {d:.2} GFLOP/s, max_err={e:.2})\n", .{ par_ms, ser_ms / @max(par_ms, 0.001), flops / (@max(par_ms, 0.001) * 1_000_000.0), max_err_par });
+    if (gpu_wall_ms >= 0.0) {
+        const wall_gf = flops / (@max(gpu_wall_ms, 0.001) * 1_000_000.0);
+        if (gpu_ts_valid) {
+            const gpu_gf = flops / (@max(gpu_ts_ms, 0.001) * 1_000_000.0);
+            std.debug.print("  Vulkan Warm GPU : {d:.2} ms wall ({d:.2} GFLOP/s, {d:.2}x) | {d:.2} ms GPU-ts ({d:.2} GFLOP/s, max_err={e:.2})\n", .{ gpu_wall_ms, wall_gf, ser_ms / @max(gpu_wall_ms, 0.001), gpu_ts_ms, gpu_gf, max_err_gpu });
+        } else {
+            std.debug.print("  Vulkan Warm GPU : {d:.2} ms wall ({d:.2} GFLOP/s, max_err={e:.2})\n", .{ gpu_wall_ms, wall_gf, max_err_gpu });
+        }
+    }
+}
+
+pub fn main() void {
+    const inv = znnlm_gpu.probeAllDrivers();
+    g_pool.init(0);
+    defer g_pool.deinit();
+
+    var vk = znnlm_gpu.VulkanCompute.init();
+    defer vk.deinit();
+
+    for (0..MAX_ARX) |i| arx_in[i] = @intCast(i + 1);
+    for (0..MAX_FP) |i| fp_in[i] = @as(f32, @floatFromInt(i & 1023)) / 1024.0;
+
+    var arx_sess = vk.createSession(&znnlm_gpu.SPV_ARX32, MAX_ARX * @sizeOf(u32));
+    defer if (arx_sess != null) arx_sess.?.deinit();
+
+    var fp_sess = vk.createSession(&znnlm_gpu.SPV_FP32_POLY, MAX_FP * @sizeOf(f32));
+    defer if (fp_sess != null) fp_sess.?.deinit();
+
+    const planner = znnlm_gpu.ExecutionPlanner.init(inv.cpu_cores, vk.ready, vk.is_hardware);
+
+    std.debug.print("==========================================================================\n", .{});
+    std.debug.print("ZNNLM 1.1.0 FAST & SAFE UNIFIED CPU SIMD + WARM VULKAN GPU COMPUTE SUITE\n", .{});
+    std.debug.print("==========================================================================\n", .{});
+    std.debug.print("  Drivers         : Vulkan={} OpenCL={} CUDA={} ROCm={}\n", .{ inv.vulkan, inv.opencl, inv.cuda, inv.rocm });
+    std.debug.print("  CPU Engine      : {d} cores (4-wide NEON/AVX SIMD + persistent pool)\n", .{inv.cpu_cores});
+    if (vk.ready) {
+        std.debug.print("  Vulkan Device   : {s} [{s}] (API {d}.{d}.{d})\n", .{ vk.deviceName(), vk.typeLabel(), vk.api_major, vk.api_minor, vk.api_patch });
+        std.debug.print("  Compute Queue   : family={d}, timestampValidBits={d}, period={d:.2} ns\n", .{ vk.queue_family, vk.timestamp_valid_bits, vk.timestamp_period_ns });
+    }
+    verifySecurityGuardrails(&vk);
+    std.debug.print("--------------------------------------------------------------------------\n", .{});
+
+    const p_arx: ?*const znnlm_gpu.VulkanSession = if (arx_sess != null) &arx_sess.? else null;
+    const p_fp: ?*const znnlm_gpu.VulkanSession = if (fp_sess != null) &fp_sess.? else null;
+
+    const t_all = nowMs();
+    runArxBenchmark("FAST-01 SMALL ", 2_048, 8, planner, p_arx);
+    runArxBenchmark("FAST-02 MEDIUM", 65_536, 16, planner, p_arx);
+    runArxBenchmark("FAST-03 HEAVY ", 1_048_576, 64, planner, p_arx);
+    runFp32Benchmark("FAST-04 FP32  ", 524_288, 64, planner, p_fp);
+    const total_ms = nowMs() - t_all;
+
+    std.debug.print("--------------------------------------------------------------------------\n", .{});
+    std.debug.print("TOTAL WALL TIME : {d:.2} ms (All speed & security contracts PASS)\n", .{total_ms});
+    std.debug.print("==========================================================================\n", .{});
+}

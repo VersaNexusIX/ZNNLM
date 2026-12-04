@@ -1,25 +1,11 @@
-# ZNNLM 1.0.0 Architecture
+# ZNNLM Architecture
 
-<p align="center">
-  <img src="../assets/znnlm-pipeline.jpg" alt="ZNNLM 4-Stage Compiler Pipeline" width="100%">
-</p>
+ZNNLM is structured into seven deterministic, fail-closed layers from CLI entry to native ELF output:
 
-## 1. Design Philosophy
-
-ZNNLM eliminates the traditional split between low-level machine control and formal contract enforcement. A single `.zn` file can import `.zig` and `.nim` modules side by side with zero manual FFI glue, compiling directly into a native binary with active safety invariants.
-
-## 2. Four-Stage Compilation Pipeline
-
-1. **Stage 1 — Parse & Contract Gate**: Validates paths, enforces security policy, translates `requires`/`ensures`, extracts exported Nim signatures, and stages Zig imports into `.znnlm-cache/`.
-2. **Stage 2 — Nim Safe Auto-Bridge**: Wraps imported `.nim` modules with strict check pragmas (`checks: on`, `boundChecks: on`, `overflowChecks: on`, `rangeChecks: on`, `stackTrace: on`) and builds position-independent ORC static libraries (`--app:staticlib --noMain --mm:orc --passC:-fPIC`).
-3. **Stage 3 — Zig Core Object**: Compiles the unified entry with `zig build-obj -OReleaseSafe -fPIC`, exporting a clean C entry point while preserving runtime safety checks.
-4. **Stage 4 — Native Linker (ELF PT_TLS 64B)**: Links the Zig object, Nim static libraries, and a 64-byte aligned ELF `.tbss` + NX `.note.GNU-stack` assembly shim through the system C linker for seamless Linux and Android ARM64 Bionic execution.
-
-## 3. Six Differentiating Components
-
-1. **Proof-Carrying Elision (PCE)**: Runtime bounds and arithmetic safety checks remain active by default; optimization modes that strip safety checks are rejected unless formal proof obligations hold.
-2. **Dual-Ecosystem Auto-Bridge**: Automatic `.nim` and `.zig` staging, compilation, atomic `NimMain()` initialization, and linking without handwritten C headers.
-3. **Cross-Heap Memory Guards**: `AbiSlice` (`0x5A4E4E4C` canary + `HeapOwner` tag) paired with `SafePtr` minimum-address (`>= 4096`) and alignment verification.
-4. **Arbitrary Bit-Width Types & `comptime`**: Exact-width integers (`u7`, `u19`, `u13`, `u25`) inside `packed struct(u64)` with compile-time layout verification and zero-heap tables.
-5. **Taint `distinct` Types & Explicit Effects**: Separates `UntrustedBytes` from `SafeSql` and `VerifiedUrl` at the type level while isolating `pure` functions from I/O and allocation effects.
-6. **Native Linux & Termux ARM64 Execution**: Eliminates Android NDK CRT lookups, PIE relocation errors, and Bionic `PT_TLS` underalignment by design.
+1. **CLI & Input Security Gate (`src/znnlm_driver.c`)**: Eliminates shell execution (`fork`/`execvp`/`waitpid` only), validates paths and arguments against injection, traversal, and symlink attacks (`O_NOFOLLOW`), and compiles the driver itself with `PIE`, `NX`, `Full RELRO`, `-fstack-protector-strong`, and `-D_FORTIFY_SOURCE=2`.
+2. **Parser & Design-by-Contract Gate**: Validates `.zn` syntax, resolves installed system libraries (`use sys`, `use gpu`, `use math`) via an explicit allowlist, rejects compile-time command execution (`staticExec`), and lowers `requires(...)` / `ensures(...)` into fail-closed assertions.
+3. **Parallel Compiler Core**: Compiles `import nim` modules (`--mm:orc` with bounds, overflow, and range checks) concurrently with the Zig Core (`-OReleaseSafe -fPIC -fstrip -mcpu=native`).
+4. **Heterogeneous Compute & Adaptive Planner (`lib/std/znnlm_gpu.zig`)**: Combines a Hybrid Spin-Then-Futex `ThreadPool` (0% idle CPU, full online core detection), 4-wide NEON/AVX SIMD, persistent cached `VulkanSession` SPIR-V 1.0 compute pipelines with hardware timestamps, OpenCL/CUDA/ROCm driver probing, and a self-calibrating `ExecutionPlanner`.
+5. **Runtime GPU & Memory Guardrails**: Validates SPIR-V magic and size bounds before driver submission, caps buffer allocations at 256 MB, enforces a 10-second GPU fence timeout, and supports differential verification.
+6. **Scientific Math & Fast Primitives (`lib/std/znnlm_math.zig`, `lib/std/znnlm_sys.zig`)**: Provides exact `Rational`, `Dual128` autodiff, `f128` linear solvers and numerical integration, `Complex64` FFT/IFFT, hardware ARM64 `crc32cx` / Slicing-by-8 CRC32C, 4-limb Curve25519, overflow-bounded `parseU64Safe`, SIMD `skipSpaces`, and fail-closed RLE.
+7. **Hardened Native Linker**: Links compact standalone ELF binaries with `PIE`, `NX`, `Full RELRO`, and 64-byte `PT_TLS` alignment for Linux and Android ARM64.

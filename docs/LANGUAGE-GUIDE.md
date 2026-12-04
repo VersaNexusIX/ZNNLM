@@ -1,46 +1,29 @@
-# ZNNLM 1.0.0 Language Guide
+# ZNNLM 1.1.0 Language Guide
 
-## 1. Dual-Ecosystem Imports
+## Native System Libraries
 
-Import any local Nim or Zig module directly at the top of a `.zn` file:
-
-```zig
-import nim "examples/nim_math.nim"
-import zig "examples/zig_math.zig"
-```
-
-Exported Nim procedures (`proc name*(...): T`) are automatically wrapped with strict check pragmas (`checks: on`, `boundChecks: on`, `overflowChecks: on`, `rangeChecks: on`, `stackTrace: on`), compiled with `--mm:orc --passC:-fPIC`, and exposed under a namespace matching the file basename (`nim_math.addSafe`). One-time atomic `NimMain()` initialization is injected automatically before every cross-language call.
-
-## 2. Contracts (`requires` & `ensures`)
-
-Declare preconditions and postconditions inline:
+Import installed system modules from any directory without copying files:
 
 ```zig
-requires(amount > 0 and balance >= amount);
-ensures(next_balance == balance - amount);
+use sys
+use gpu
+use math
 ```
 
-Contract checks remain active in hardened builds and terminate fail-closed with a clear diagnostic if violated.
+- **`sys`**: `nowNs()`, `nowMs()`, `alloc(T, n)`, `dealloc(ptr)`, `splitmix64(&rng)`, `skipSpaces(buf, n)`.
+- **`gpu`**: `cpuCount()`, `ThreadPool`, `VulkanCompute`, `VulkanSession`, `ExecutionPlanner`, `arx32Simd4`, `fp32PolySimd4`, `validateSpirv`, `validateBufferSize`.
+- **`math`**: `Rational`, `Dual128`, `newtonRootF128`, `simpsonIntegrateF128`, `solveLinearF128`, `Complex64`, `fftInPlace`, `Crc32cSlice8`, `mulMod25519Fast`, `powMod25519Fast`, `parseU64Safe`, `rleCompressSafe`, `rleDecompressSafe`.
 
-## 3. Arbitrary Bit-Width Types & `comptime`
-
-Pack exact bit widths directly into machine registers and verify layouts at compile time:
+## Contracts & Multi-Language Imports
 
 ```zig
-const WirePacket = packed struct(u64) {
-    version: u7,
-    account_id: u19,
-    shard_id: u13,
-    amount: u25,
-};
+import zig "local_helper.zig"
+import nim "rules.nim"
+
+pub fn main() void {
+    const x: i64 = 21;
+    requires(x > 0);
+    const out = x * 2;
+    ensures(out == 42);
+}
 ```
-
-Use `comptime` blocks and functions to precompute lookup tables with zero heap allocation (see `examples/impossible_znnlm.zn`).
-
-## 4. Standard Safety Primitives (`lib/std/znnlm.zig`)
-
-- `Distinct(Tag, T)` — Strong nominal wrappers (`UntrustedBytes`, `SafeSql`, `VerifiedUrl`, `Cents`).
-- `SafePtr(T)` — Validates non-null, minimum address (`>= 4096`), alignment, canary (`0x5A4E4E4C`), and liveness.
-- `AbiSlice(T)` — Bounds-checked cross-ABI slice carrying `HeapOwner` (`zig_allocator`, `nim_orc`, `borrowed_readonly`).
-- `LinearBuffer(T)` — Explicit-allocator buffer with move (`sink`) and deterministic `destroy`.
-- `validateHttpsEgress` — Blocks loopback and link-local cloud metadata targets (`169.254.169.254`).

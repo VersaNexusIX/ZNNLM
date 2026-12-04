@@ -1,0 +1,112 @@
+import zig "lib/std/znnlm_gpu.zig"
+import zig "lib/std/znnlm_math.zig"
+
+const Timespec = extern struct {
+    sec: i64,
+    nsec: i64,
+};
+
+extern fn clock_gettime(clk_id: c_int, tp: *Timespec) callconv(.c) c_int;
+
+fn nowMs() f64 {
+    var ts: Timespec = .{ .sec = 0, .nsec = 0 };
+    _ = clock_gettime(1, &ts);
+    return @as(f64, @floatFromInt(ts.sec)) * 1000.0 + @as(f64, @floatFromInt(ts.nsec)) / 1_000_000.0;
+}
+
+fn polyRootFn(x: znnlm_math.Dual128) znnlm_math.Dual128 {
+    const x2 = x.mul(x);
+    return x2.sub(znnlm_math.Dual128.constant(2.0));
+}
+
+fn piIntegrand(x: f128) f128 {
+    return 4.0 / (1.0 + x * x);
+}
+
+var fft_buf: [65_536]znnlm_math.Complex64 = undefined;
+var fft_ref: [65_536]znnlm_math.Complex64 = undefined;
+
+pub fn main() void {
+    const cores = znnlm_gpu.cpuCount();
+    std.debug.print("========================================================================\n", .{});
+    std.debug.print("ZNNLM 1.1.0 SCIENTIFIC MATH & FULL-CORE ACCELERATION SUITE\n", .{});
+    std.debug.print("========================================================================\n", .{});
+    std.debug.print("  Active CPU Cores : {d} (all online cores unlocked)\n", .{cores});
+
+    const r1 = znnlm_math.Rational.init(1, 3);
+    const r2 = znnlm_math.Rational.init(1, 6);
+    const r3 = r1.add(r2);
+    ensures(r3.eql(znnlm_math.Rational.init(1, 2)));
+    std.debug.print("  [MATH-01] Exact Rational (i128) : 1/3 + 1/6 = {d}/{d} (exact=PASS)\n", .{ r3.num, r3.den });
+
+    const t_ad = nowMs();
+    const sqrt2 = znnlm_math.newtonRootF128(polyRootFn, 1.5, 20);
+    const ad_err: f64 = @floatCast(@abs(sqrt2 * sqrt2 - 2.0));
+    const ad_ms = nowMs() - t_ad;
+    ensures(ad_err < 1e-30);
+    std.debug.print("  [MATH-02] Dual128 AutoDiff Root : sqrt(2) err={e:.3} ({d:.3} ms)\n", .{ ad_err, ad_ms });
+
+    const t_int = nowMs();
+    const pi_est = znnlm_math.simpsonIntegrateF128(piIntegrand, 0.0, 1.0, 2000);
+    const pi_exact: f128 = 3.14159265358979323846264338327950288;
+    const pi_err: f64 = @floatCast(@abs(pi_est - pi_exact));
+    const int_ms = nowMs() - t_int;
+    ensures(pi_err < 1e-16);
+    std.debug.print("  [MATH-03] Simpson f128 Pi       : err={e:.3} ({d:.2} ms)\n", .{ pi_err, int_ms });
+
+    const N = 12;
+    var h_a: [N][N]f128 = undefined;
+    var h_b: [N]f128 = undefined;
+    var h_x: [N]f128 = undefined;
+    for (0..N) |i| {
+        var s: f128 = 0.0;
+        for (0..N) |j| {
+            const v: f128 = 1.0 / @as(f128, @floatFromInt(i + j + 1));
+            h_a[i][j] = v;
+            s += v;
+        }
+        h_b[i] = s;
+    }
+    const t_lin = nowMs();
+    const lin = znnlm_math.solveLinearF128(N, h_a, h_b, &h_x);
+    const lin_ms = nowMs() - t_lin;
+    var h_fwd: f64 = 0.0;
+    for (0..N) |i| {
+        const e: f64 = @floatCast(@abs(h_x[i] - 1.0));
+        if (e > h_fwd) h_fwd = e;
+    }
+    ensures(h_fwd < 1e-17);
+    std.debug.print("  [MATH-04] Hilbert H12 (f128)    : fwd_err={e:.3} rel_res={e:.3} ({d:.2} ms)\n", .{ h_fwd, lin.relative_residual, lin_ms });
+
+    for (0..65_536) |i| {
+        const fi: f64 = @floatFromInt(i);
+        const v = znnlm_math.Complex64{ .re = @sin(fi * 0.01) + 0.5 * @cos(fi * 0.07), .im = 0.0 };
+        fft_buf[i] = v;
+        fft_ref[i] = v;
+    }
+    const t_fft = nowMs();
+    znnlm_math.fftInPlace(&fft_buf, false);
+    znnlm_math.fftInPlace(&fft_buf, true);
+    const fft_ms = nowMs() - t_fft;
+    var fft_err: f64 = 0.0;
+    for (0..65_536) |i| {
+        const e = @abs(fft_buf[i].re - fft_ref[i].re);
+        if (e > fft_err) fft_err = e;
+    }
+    ensures(fft_err < 1e-11);
+    std.debug.print("  [MATH-05] Complex64 FFT+IFFT 64K: roundtrip_err={e:.3} ({d:.2} ms)\n", .{ fft_err, fft_ms });
+
+    const t_c255 = nowMs();
+    const exp = [4]u64{ 0xFFFFFFFFFFFFFFEC, 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 0x7FFFFFFFFFFFFFFF };
+    var ok_cnt: u64 = 0;
+    for (0..2000) |i| {
+        const lo: u128 = (@as(u128, i + 3) *% 0x123456789ABCDEF1) +% 7;
+        const base = [4]u64{ @truncate(lo), @truncate(lo >> 64), 0, @as(u64, i) + 1 };
+        const r = znnlm_math.powMod25519Fast(base, exp);
+        ensures(r[0] == 1 and r[1] == 0 and r[2] == 0 and r[3] == 0);
+        ok_cnt += r[0];
+    }
+    const c255_ms = nowMs() - t_c255;
+    std.debug.print("  [MATH-06] Fast 4-Limb Curve25519: 2000/2000 PASS ({d:.2} ms)\n", .{c255_ms});
+    std.debug.print("========================================================================\n", .{});
+}

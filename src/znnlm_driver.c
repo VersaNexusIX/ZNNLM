@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <ctype.h>
 #include <errno.h>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -12,7 +13,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define ZNNLM_VERSION "1.0.1"
+#define ZNNLM_VERSION "1.1.0"
 #define MAX_IMPORTS 32
 #define MAX_EXPORTS 64
 #define MAX_LINE 1024
@@ -30,6 +31,7 @@ typedef struct {
     char alias[64];
     char path[MAX_PATH_LEN];
     char lib_out[MAX_PATH_LEN];
+    bool is_syslib;
 } ImportEntry;
 
 typedef struct {
@@ -88,24 +90,14 @@ static void print_home_menu(void) {
         printf("  %s\n", LOGO_ASCII[i]);
     }
     printf("\n");
-    printf("  " C_BOLD C_WHITE "ZNNLM " ZNNLM_VERSION C_RESET "  " C_LIME "■" C_RESET "  " C_DIM "Zig and Nim Language Merge" C_RESET "\n");
-    printf("  " C_GRAY "Deterministic Zig Core · Formal Nim Contracts · Auto-Bridge Runtime" C_RESET "\n\n");
-    printf("  " C_BOLD C_WHITE "USAGE" C_RESET "\n");
-    printf("    " C_LIME "znnlm" C_RESET " <command> [arguments]\n\n");
-    printf("  " C_BOLD C_WHITE "COMMANDS" C_RESET "\n");
-    printf("    " C_LIME "build" C_RESET "   <file.zn> [out]   Compile into a hardened native binary\n");
-    printf("    " C_LIME "run" C_RESET "     <file.zn>         Compile and execute immediately\n");
-    printf("    " C_LIME "check" C_RESET "   <file.zn>         Validate contracts, imports, and safety rules\n");
-    printf("    " C_LIME "emit" C_RESET "    <file.zn>         Emit translated Zig Core source to stdout\n");
-    printf("    " C_LIME "init" C_RESET "    <file.zn>         Generate a minimal starter .zn file\n");
-    printf("    " C_LIME "doctor" C_RESET "                    Inspect local toolchain availability\n");
-    printf("    " C_LIME "clean" C_RESET "                     Remove .znnlm-cache and temporary outputs\n");
-    printf("    " C_LIME "version" C_RESET "                   Print ZNNLM version (" ZNNLM_VERSION ")\n");
-    printf("    " C_LIME "help" C_RESET "                      Show this home screen and command menu\n\n");
-    printf("  " C_BOLD C_WHITE "EXAMPLES" C_RESET "\n");
-    printf("    " C_DIM "./znnlm run examples/hello_merge.zn" C_RESET "\n");
-    printf("    " C_DIM "./znnlm build examples/flight_sim.zn flight_sim" C_RESET "\n");
-    printf("    " C_DIM "./znnlm check examples/impossible_znnlm.zn" C_RESET "\n\n");
+    printf("  " C_BOLD C_WHITE "ZNNLM " ZNNLM_VERSION C_RESET "  " C_LIME "■" C_RESET "  " C_DIM "Fast & Safe Systems Language" C_RESET "\n\n");
+    printf("    " C_LIME "run" C_RESET "     <file.zn>         Compile and run (ReleaseSafe)\n");
+    printf("    " C_LIME "build" C_RESET "   <file.zn> [out]   Build hardened native ELF binary\n");
+    printf("    " C_LIME "check" C_RESET "   <file.zn>         Verify contracts and security gates\n");
+    printf("    " C_LIME "gpu" C_RESET "                       Probe GPU drivers and CPU cores\n");
+    printf("    " C_LIME "doctor" C_RESET "                    Check toolchain status\n");
+    printf("    " C_LIME "init" C_RESET "    <file.zn>         Create starter program\n");
+    printf("    " C_LIME "version" C_RESET "                   Print version (" ZNNLM_VERSION ")\n\n");
 }
 
 static void validate_safe_path(const char *path, bool allow_absolute) {
@@ -130,6 +122,59 @@ static FILE *open_secure_write(const char *path) {
         die("Cannot bind stream to output file");
     }
     return f;
+}
+
+static void resolve_syslib_path(const char *mod, char *out, size_t out_sz) {
+    const char *fname = NULL;
+    if (strcmp(mod, "math") == 0) fname = "znnlm_math.zig";
+    else if (strcmp(mod, "gpu") == 0) fname = "znnlm_gpu.zig";
+    else if (strcmp(mod, "sys") == 0) fname = "znnlm_sys.zig";
+    else die("Unknown ZNNLM system library (supported: math, gpu, sys)");
+
+    const char *env_lib = getenv("ZNNLM_LIB");
+    if (env_lib && env_lib[0] && strstr(env_lib, "..") == NULL) {
+        snprintf(out, out_sz, "%.460s/%s", env_lib, fname);
+        if (access(out, R_OK) == 0) return;
+    }
+
+    char exe_buf[MAX_PATH_LEN];
+    ssize_t elen = readlink("/proc/self/exe", exe_buf, sizeof(exe_buf) - 1);
+    if (elen > 0) {
+        exe_buf[elen] = '\0';
+        char *slash = strrchr(exe_buf, '/');
+        if (slash) {
+            *slash = '\0';
+            snprintf(out, out_sz, "%.460s/../lib/znnlm/%s", exe_buf, fname);
+            if (access(out, R_OK) == 0) return;
+            snprintf(out, out_sz, "%.460s/lib/std/%s", exe_buf, fname);
+            if (access(out, R_OK) == 0) return;
+        }
+    }
+
+    snprintf(out, out_sz, "lib/std/%s", fname);
+    if (access(out, R_OK) == 0) return;
+
+    const char *home = getenv("HOME");
+    if (home && home[0]) {
+        snprintf(out, out_sz, "%.460s/ZNNLM/lib/std/%s", home, fname);
+        if (access(out, R_OK) == 0) return;
+    }
+    die("ZNNLM system library not installed (run make install)");
+}
+
+static void copy_file_syslib(const char *src, const char *dst) {
+    int in_fd = open(src, O_RDONLY | O_NOFOLLOW);
+    if (in_fd < 0) die("Cannot open installed ZNNLM system library");
+    FILE *in = fdopen(in_fd, "rb");
+    if (!in) { close(in_fd); die("fdopen failed"); }
+    FILE *out = open_secure_write(dst);
+    char buf[4096];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
+        if (fwrite(buf, 1, n, out) != n) die("Write error staging system library");
+    }
+    fclose(in);
+    fclose(out);
 }
 
 static void copy_file_safe(const char *src_path, const char *dst_path) {
@@ -337,6 +382,40 @@ static void ensure_z3_with_consent(void) {
         char *cmd[] = {"pacman", "-S", "--noconfirm", "z3", NULL};
         run_argv_direct(cmd);
     }
+}
+
+
+static bool probe_gpu_dl(const char *const *paths, const char *sym_name) {
+    for (int i = 0; paths[i] != NULL; i++) {
+        void *h = dlopen(paths[i], RTLD_LAZY);
+        if (h) {
+            void *s = dlsym(h, sym_name);
+            dlclose(h);
+            if (s != NULL) return true;
+        }
+    }
+    return false;
+}
+
+static void run_gpu_probe(void) {
+    const char *vk_paths[] = {"/system/lib64/libvulkan.so", "/vendor/lib64/libvulkan.so", "libvulkan.so.1", "libvulkan.so", NULL};
+    const char *cl_paths[] = {"/system/vendor/lib64/libOpenCL.so", "/vendor/lib64/libOpenCL.so", "/system/lib64/libOpenCL.so", "libOpenCL.so.1", "libOpenCL.so", NULL};
+    const char *cu_paths[] = {"libcuda.so.1", "libcuda.so", NULL};
+    const char *hip_paths[] = {"libamdhip64.so", NULL};
+    long cores = sysconf(_SC_NPROCESSORS_ONLN);
+    if (cores <= 0) cores = 1;
+
+    bool has_vk = probe_gpu_dl(vk_paths, "vkCreateInstance");
+    bool has_cl = probe_gpu_dl(cl_paths, "clGetPlatformIDs");
+    bool has_cu = probe_gpu_dl(cu_paths, "cuInit");
+    bool has_hip = probe_gpu_dl(hip_paths, "hipGetDeviceCount");
+
+    printf("\n  " C_BOLD C_WHITE "ZNNLM " ZNNLM_VERSION " GPU & Parallel Compute Probe" C_RESET "\n\n");
+    printf("  %s  %-10s %s\n", has_vk ? C_LIME "●" C_RESET : C_GRAY "○" C_RESET, "Vulkan", has_vk ? C_WHITE "driver detected" C_RESET : C_DIM "not present" C_RESET);
+    printf("  %s  %-10s %s\n", has_cl ? C_LIME "●" C_RESET : C_GRAY "○" C_RESET, "OpenCL", has_cl ? C_WHITE "driver detected" C_RESET : C_DIM "not present" C_RESET);
+    printf("  %s  %-10s %s\n", has_cu ? C_LIME "●" C_RESET : C_GRAY "○" C_RESET, "CUDA", has_cu ? C_WHITE "driver detected" C_RESET : C_DIM "not present" C_RESET);
+    printf("  %s  %-10s %s\n", has_hip ? C_LIME "●" C_RESET : C_GRAY "○" C_RESET, "ROCm HIP", has_hip ? C_WHITE "driver detected" C_RESET : C_DIM "not present" C_RESET);
+    printf("  " C_LIME "●" C_RESET "  %-10s " C_WHITE "%ld parallel hardware thread(s)" C_RESET "\n\n", "CPU Pool", cores);
 }
 
 static void run_doctor(void) {
@@ -551,6 +630,17 @@ static void compile_znnlm(const char *input_path, const char *output_bin, bool r
         snprintf(copy, sizeof(copy), "%s", line);
         char *p = trim(copy);
 
+        if (strncmp(p, "use ", 4) == 0 && zig_count < MAX_IMPORTS) {
+            char *mod = trim(p + 4);
+            size_t mlen = strlen(mod);
+            while (mlen > 0 && (mod[mlen - 1] == ';' || mod[mlen - 1] == ' ')) mod[--mlen] = '\0';
+            resolve_syslib_path(mod, zig_imports[zig_count].path, MAX_PATH_LEN);
+            snprintf(zig_imports[zig_count].alias, sizeof(zig_imports[zig_count].alias), "%.63s", mod);
+            zig_imports[zig_count].is_syslib = true;
+            zig_count++;
+            continue;
+        }
+
         if (strncmp(p, "import nim \"", 12) == 0 && nim_count < MAX_IMPORTS) {
             char *q = strchr(p + 12, '"');
             if (!q) die("Invalid import nim syntax");
@@ -575,6 +665,7 @@ static void compile_znnlm(const char *input_path, const char *output_bin, bool r
             snprintf(zig_imports[zig_count].path, MAX_PATH_LEN, "%.511s", p + 12);
             derive_alias(zig_imports[zig_count].path, alias_tmp, sizeof(alias_tmp));
             snprintf(zig_imports[zig_count].alias, sizeof(zig_imports[zig_count].alias), "%.63s", alias_tmp);
+            zig_imports[zig_count].is_syslib = false;
             zig_count++;
             continue;
         }
@@ -608,7 +699,7 @@ static void compile_znnlm(const char *input_path, const char *output_bin, bool r
     for (int i = 0; i < zig_count; i++) {
         char staged[MAX_PATH_LEN];
         snprintf(staged, sizeof(staged), ".znnlm-cache/%.63s.zig", zig_imports[i].alias);
-        copy_file_safe(zig_imports[i].path, staged);
+        if (zig_imports[i].is_syslib) copy_file_syslib(zig_imports[i].path, staged); else copy_file_safe(zig_imports[i].path, staged);
         fprintf(out, "const %s = @import(\"%s.zig\");\n", zig_imports[i].alias, zig_imports[i].alias);
     }
 
@@ -702,30 +793,6 @@ static void compile_znnlm(const char *input_path, const char *output_bin, bool r
 
     ensure_z3_with_consent();
 
-    if (nim_count > 0) {
-        char nim_bin[MAX_PATH_LEN] = {0};
-        resolve_nim_tool(nim_bin, sizeof(nim_bin));
-        for (int i = 0; i < nim_count; i++) {
-            char wrapped[MAX_PATH_LEN];
-            char out_flag[MAX_PATH_LEN + 8];
-            snprintf(wrapped, sizeof(wrapped), ".znnlm-cache/%.63s_safe.nim", nim_imports[i].alias);
-            snprintf(out_flag, sizeof(out_flag), "-o:%.450s", nim_imports[i].lib_out);
-            generate_safe_nim_wrapper(&nim_imports[i], wrapped);
-            char *nim_argv[] = {
-                nim_bin, "c", "-d:release", "--app:staticlib", "--noMain", "--mm:orc",
-                "--passC:-fPIC", "--passC:-O3", "--checks:on", "--boundChecks:on",
-                "--overflowChecks:on", "--rangeChecks:on", "--threads:on",
-                "--panics:on", "--hints:off", out_flag, wrapped, NULL
-            };
-            if (run_stage_animated(2, 4, "Nim Safe Auto-Bridge", nim_argv) != 0) {
-                die("Nim auto-translation build failed");
-            }
-        }
-    } else {
-        printf("  " C_GRAY "○" C_RESET " " C_BOLD "[2/4]" C_RESET " %-38s " C_DIM "skip" C_RESET "\n",
-               "Nim Safe Auto-Bridge");
-    }
-
     char zig_bin[MAX_PATH_LEN] = {0};
     resolve_zig_tool(zig_bin, sizeof(zig_bin));
     mkdir(".znnlm-cache/zig", 0700);
@@ -740,6 +807,46 @@ static void compile_znnlm(const char *input_path, const char *output_bin, bool r
     } else {
         mkdir(global_cache, 0700);
     }
+
+    pid_t nim_pids[MAX_IMPORTS];
+    int nim_spawned = 0;
+    long long nim_t0 = now_ms();
+    if (nim_count > 0) {
+        char nim_bin[MAX_PATH_LEN] = {0};
+        resolve_nim_tool(nim_bin, sizeof(nim_bin));
+        for (int i = 0; i < nim_count; i++) {
+            char wrapped[MAX_PATH_LEN];
+            char out_flag[MAX_PATH_LEN + 8];
+            char log_p[MAX_PATH_LEN];
+            snprintf(wrapped, sizeof(wrapped), ".znnlm-cache/%.63s_safe.nim", nim_imports[i].alias);
+            snprintf(out_flag, sizeof(out_flag), "-o:%.450s", nim_imports[i].lib_out);
+            snprintf(log_p, sizeof(log_p), ".znnlm-cache/nim_%d.log", i);
+            generate_safe_nim_wrapper(&nim_imports[i], wrapped);
+            pid_t p = fork();
+            if (p < 0) die("Parallel Nim fork failed");
+            if (p == 0) {
+                int lfd = open(log_p, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+                if (lfd >= 0) {
+                    dup2(lfd, STDOUT_FILENO);
+                    dup2(lfd, STDERR_FILENO);
+                    close(lfd);
+                }
+                char *nim_argv[] = {
+                    nim_bin, "c", "-d:release", "--app:staticlib", "--noMain", "--mm:orc",
+                    "--passC:-fPIC", "--passC:-O3", "--checks:on", "--boundChecks:on",
+                    "--overflowChecks:on", "--rangeChecks:on", "--threads:on",
+                    "--panics:on", "--hints:off", out_flag, wrapped, NULL
+                };
+                execvp(nim_argv[0], nim_argv);
+                _exit(127);
+            }
+            nim_pids[nim_spawned++] = p;
+        }
+    } else {
+        printf("  " C_GRAY "○" C_RESET " " C_BOLD "[2/4]" C_RESET " %-38s " C_DIM "skip" C_RESET "\n",
+               "Nim Safe Auto-Bridge (Parallel)");
+    }
+
     char *zig_argv[] = {
         zig_bin, "build-obj", "-OReleaseSafe", "-fPIC", "-fstrip", "-mcpu=native",
         "--cache-dir", ".znnlm-cache/zig", "--global-cache-dir", global_cache,
@@ -747,6 +854,23 @@ static void compile_znnlm(const char *input_path, const char *output_bin, bool r
     };
     if (run_stage_animated(3, 4, "Zig Core (-OReleaseSafe -mcpu=native)", zig_argv) != 0) {
         die("Zig core object compilation failed");
+    }
+
+    if (nim_spawned > 0) {
+        for (int i = 0; i < nim_spawned; i++) {
+            int st = 0;
+            while (waitpid(nim_pids[i], &st, 0) < 0) {
+                if (errno != EINTR) die("Parallel Nim wait failed");
+            }
+            if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) {
+                char log_p[MAX_PATH_LEN];
+                snprintf(log_p, sizeof(log_p), ".znnlm-cache/nim_%d.log", i);
+                dump_file_stderr(log_p);
+                die("Parallel Nim auto-translation build failed");
+            }
+        }
+        printf("  " C_LIME "●" C_RESET " " C_BOLD "[2/4]" C_RESET " %-38s " C_DIM "%4lld ms" C_RESET "\n",
+               "Nim Safe Auto-Bridge (Parallel)", now_ms() - nim_t0);
     }
 
     FILE *tls_f = open_secure_write(".znnlm-cache/tls_align.S");
@@ -770,6 +894,7 @@ static void compile_znnlm(const char *input_path, const char *output_bin, bool r
         link_argv[argc_l++] = nim_imports[i].lib_out;
     }
     link_argv[argc_l++] = "-lm";
+    link_argv[argc_l++] = "-ldl";
     link_argv[argc_l++] = "-o";
     link_argv[argc_l++] = (char *)output_bin;
     link_argv[argc_l++] = NULL;
@@ -798,6 +923,10 @@ int main(int argc, char **argv) {
     const char *cmd = argv[1];
     if (strcmp(cmd, "version") == 0 || strcmp(cmd, "--version") == 0 || strcmp(cmd, "-v") == 0) {
         printf("ZNNLM %s\n", ZNNLM_VERSION);
+        return 0;
+    }
+    if (strcmp(cmd, "gpu") == 0) {
+        run_gpu_probe();
         return 0;
     }
     if (strcmp(cmd, "doctor") == 0) {
