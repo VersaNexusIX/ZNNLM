@@ -37,6 +37,15 @@ jobs:
               sys.exit(1)
           print(f"Verified {len(m['sha256'])} manifest SHA-256 entries and zero NUL bytes.")
           EOF
+      - name: Install Z3 SMT Solver
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v z3 >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends z3
+          fi
+          z3 --version
       - name: Build ZNNLM driver
         run: make
       - name: Verify version and examples
@@ -182,6 +191,46 @@ jobs:
               rn = subprocess.run([znnlm_bin, "check", nested.name], cwd=td2, capture_output=True, text=True)
               assert rn.returncode != 0, "Nested pub fn main without top-level main was not rejected!"
           print("All CI negative security checks passed.")
+          EOF
+      - name: Run Z3 soundness regression checks
+        run: |
+          ./znnlm verify examples/z3_formal_proof.zn
+          ./znnlm verify examples/z3_strict_suite.zn
+          python3 - << 'EOF'
+          import pathlib, subprocess, tempfile
+          znnlm_bin = str(pathlib.Path("./znnlm").resolve())
+          neg_cases = [
+              ("reassignment.zn", "fn main() void {
+    var x: i64 = 5;
+    x = -1;
+    ensures(x > 0);
+}
+"),
+              ("ieee754_float.zn", "fn main() void {
+    const a: f64 = 0.1;
+    const b: f64 = 0.2;
+    ensures(a + b == 0.3);
+}
+"),
+              ("div_trunc_neg.zn", "fn main() void {
+    const a: i64 = -7;
+    const q: i64 = @divTrunc(a, 2);
+    ensures(q == -4);
+}
+"),
+              ("unverified_contract.zn", "fn main() void {
+    var x: i64 = 5;
+    ensures(unknown_fn(x) > 0);
+}
+"),
+          ]
+          with tempfile.TemporaryDirectory() as td:
+              for name, src in neg_cases:
+                  p = pathlib.Path(td) / name
+                  p.write_text(src)
+                  r = subprocess.run([znnlm_bin, "verify", name], cwd=td, capture_output=True, text=True)
+                  assert r.returncode != 0, f"Soundness negative test {name} unexpectedly passed!\nstdout: {r.stdout}\nstderr: {r.stderr}"
+          print("All Z3 soundness regression checks passed.")
           EOF
       - name: Install Nim and Zig toolchain for static checks
         shell: bash

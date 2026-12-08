@@ -9,23 +9,51 @@ typedef enum {
 
 typedef struct {
     char name[64];
-    char init_expr[640];
+    char ssa_name[80];
+    char init_smt[768];
     bool has_init;
     Z3ValKind kind;
     int bits;
-} Z3Binding;
+} Z3SsaDef;
+
+typedef struct {
+    char name[64];
+    char ssa_name[80];
+    Z3ValKind kind;
+    int bits;
+    int ver;
+    bool opaque;
+} Z3VarSlot;
 
 typedef struct {
     int kind;
     char expr[512];
+    int def_limit;
+    Z3VarSlot env[128];
+    int env_count;
 } Z3Contract;
+
+typedef struct {
+    char name[64];
+    char sum_real_smt[768];
+    bool is_real;
+} Z3ArrayLit;
+
+typedef struct {
+    char expr[512];
+    char label[256];
+    bool is_real;
+    int def_limit;
+    Z3VarSlot env[128];
+    int env_count;
+} Z3LibObligation;
 
 typedef struct {
     const char *s;
     size_t pos;
-    const Z3Binding *binds;
-    int bind_count;
-    bool real_mode;
+    const Z3VarSlot *env;
+    int env_count;
+    bool fp_mode;
     bool ok;
 } SmtParser;
 
@@ -57,14 +85,14 @@ static bool smt_match_op(SmtParser *p, const char *op) {
     return false;
 }
 
-static const Z3Binding *smt_find_binding(const SmtParser *p, const char *name) {
-    for (int i = 0; i < p->bind_count; i++) {
-        if (strcmp(p->binds[i].name, name) == 0) return &p->binds[i];
+static const Z3VarSlot *smt_find_var(const Z3VarSlot *env, int env_count, const char *name) {
+    for (int i = 0; i < env_count; i++) {
+        if (strcmp(env[i].name, name) == 0) return &env[i];
     }
     return NULL;
 }
 
-static bool expr_uses_real(const char *expr, const Z3Binding *binds, int bind_count) {
+static bool expr_uses_fp(const char *expr, const Z3VarSlot *env, int env_count) {
     for (size_t i = 0; expr[i] != '\0'; i++) {
         if (isdigit((unsigned char)expr[i])) {
             size_t j = i;
@@ -79,9 +107,8 @@ static bool expr_uses_real(const char *expr, const Z3Binding *binds, int bind_co
             while (is_ident_char((unsigned char)expr[i]) && k + 1 < sizeof(id)) id[k++] = expr[i++];
             id[k] = '\0';
             if (i > 0) i--;
-            for (int b = 0; b < bind_count; b++) {
-                if (strcmp(binds[b].name, id) == 0 && binds[b].kind == Z3_TY_REAL) return true;
-            }
+            const Z3VarSlot *v = smt_find_var(env, env_count, id);
+            if (v && v->kind == Z3_TY_REAL) return true;
         }
     }
     return false;
@@ -140,6 +167,10 @@ static bool parse_scientific_to_smt_real(const char *raw, char *out, size_t sz) 
     return snprintf(out, sz, "(/ %s.0 %s.0)", m_clean, den) < (int)sz;
 }
 
+static bool wrap_fp64_const(const char *real_smt, char *out, size_t sz) {
+    return snprintf(out, sz, "((_ to_fp 11 53) RNE %s)", real_smt) < (int)sz;
+}
+
 static void smt_parse_or(SmtParser *p, char *out, size_t sz);
 
 static void smt_parse_primary(SmtParser *p, char *out, size_t sz) {
@@ -181,7 +212,8 @@ static void smt_parse_primary(SmtParser *p, char *out, size_t sz) {
         char sub[512];
         smt_parse_primary(p, sub, sizeof(sub));
         if (!p->ok) return;
-        if (snprintf(out, sz, "(- %s)", sub) >= (int)sz) p->ok = false;
+        const char *neg_op = p->fp_mode ? "fp.neg" : "-";
+        if (snprintf(out, sz, "(%s %s)", neg_op, sub) >= (int)sz) p->ok = false;
         return;
     }
     if (smt_match_kw(p, "true")) { snprintf(out, sz, "true"); return; }
@@ -201,8 +233,10 @@ static void smt_parse_primary(SmtParser *p, char *out, size_t sz) {
                 else val |= (uint64_t)(c - 'A' + 10);
             }
             if (!any) { p->ok = false; return; }
-            if (p->real_mode) {
-                if (snprintf(out, sz, "%llu.0", (unsigned long long)val) >= (int)sz) p->ok = false;
+            if (p->fp_mode) {
+                char rs[64];
+                snprintf(rs, sizeof(rs), "%llu.0", (unsigned long long)val);
+                if (!wrap_fp64_const(rs, out, sz)) p->ok = false;
             } else {
                 if (snprintf(out, sz, "%llu", (unsigned long long)val) >= (int)sz) p->ok = false;
             }
@@ -218,7 +252,14 @@ static void smt_parse_primary(SmtParser *p, char *out, size_t sz) {
                 any = true;
                 val = (val << 1) | (uint64_t)(c - '0');
             }
-            if (!any || snprintf(out, sz, p->real_mode ? "%llu.0" : "%llu", (unsigned long long)val) >= (int)sz) p->ok = false;
+            if (!any) { p->ok = false; return; }
+            if (p->fp_mode) {
+                char rs[64];
+                snprintf(rs, sizeof(rs), "%llu.0", (unsigned long long)val);
+                if (!wrap_fp64_const(rs, out, sz)) p->ok = false;
+            } else {
+                if (snprintf(out, sz, "%llu", (unsigned long long)val) >= (int)sz) p->ok = false;
+            }
             return;
         }
         if (p->s[p->pos] == '0' && (p->s[p->pos + 1] == 'o' || p->s[p->pos + 1] == 'O')) {
@@ -231,7 +272,14 @@ static void smt_parse_primary(SmtParser *p, char *out, size_t sz) {
                 any = true;
                 val = (val << 3) | (uint64_t)(c - '0');
             }
-            if (!any || snprintf(out, sz, p->real_mode ? "%llu.0" : "%llu", (unsigned long long)val) >= (int)sz) p->ok = false;
+            if (!any) { p->ok = false; return; }
+            if (p->fp_mode) {
+                char rs[64];
+                snprintf(rs, sizeof(rs), "%llu.0", (unsigned long long)val);
+                if (!wrap_fp64_const(rs, out, sz)) p->ok = false;
+            } else {
+                if (snprintf(out, sz, "%llu", (unsigned long long)val) >= (int)sz) p->ok = false;
+            }
             return;
         }
         char raw[64];
@@ -260,8 +308,9 @@ static void smt_parse_primary(SmtParser *p, char *out, size_t sz) {
         }
         raw[ri] = '\0';
         if (ri == 0) { p->ok = false; return; }
-        if (has_dot_or_exp || p->real_mode) {
-            if (!parse_scientific_to_smt_real(raw, out, sz)) p->ok = false;
+        if (has_dot_or_exp || p->fp_mode) {
+            char rs[128];
+            if (!parse_scientific_to_smt_real(raw, rs, sizeof(rs)) || !wrap_fp64_const(rs, out, sz)) p->ok = false;
         } else {
             char clean[64];
             size_t ci = 0;
@@ -288,9 +337,11 @@ static void smt_parse_primary(SmtParser *p, char *out, size_t sz) {
             bool is_as = (strcmp(id, "@as") == 0);
             bool is_min = (strcmp(id, "min") == 0 || strcmp(id, "@min") == 0);
             bool is_max = (strcmp(id, "max") == 0 || strcmp(id, "@max") == 0);
-            bool is_div = (strcmp(id, "@divFloor") == 0 || strcmp(id, "@divTrunc") == 0 || strcmp(id, "@divExact") == 0);
-            bool is_mod = (strcmp(id, "@mod") == 0 || strcmp(id, "@rem") == 0);
-            if (!is_abs && !is_cast && !is_as && !is_min && !is_max && !is_div && !is_mod) {
+            bool is_div_trunc = (strcmp(id, "@divTrunc") == 0 || strcmp(id, "@divExact") == 0);
+            bool is_div_floor = (strcmp(id, "@divFloor") == 0);
+            bool is_rem = (strcmp(id, "@rem") == 0);
+            bool is_mod = (strcmp(id, "@mod") == 0);
+            if (!is_abs && !is_cast && !is_as && !is_min && !is_max && !is_div_trunc && !is_div_floor && !is_rem && !is_mod) {
                 p->ok = false;
                 return;
             }
@@ -317,8 +368,11 @@ static void smt_parse_primary(SmtParser *p, char *out, size_t sz) {
             if (is_abs) {
                 if (!p->ok || p->s[p->pos] != ')') { p->ok = false; return; }
                 p->pos++;
-                const char *zero = p->real_mode ? "0.0" : "0";
-                if (snprintf(out, sz, "(ite (< %s %s) (- %s) %s)", a1, zero, a1, a1) >= (int)sz) p->ok = false;
+                if (p->fp_mode) {
+                    if (snprintf(out, sz, "(fp.abs %s)", a1) >= (int)sz) p->ok = false;
+                } else {
+                    if (snprintf(out, sz, "(ite (< %s 0) (- %s) %s)", a1, a1, a1) >= (int)sz) p->ok = false;
+                }
                 return;
             }
             if (!p->ok || p->s[p->pos] != ',') { p->ok = false; return; }
@@ -329,14 +383,37 @@ static void smt_parse_primary(SmtParser *p, char *out, size_t sz) {
             if (!p->ok || p->s[p->pos] != ')') { p->ok = false; return; }
             p->pos++;
             if (is_min) {
-                if (snprintf(out, sz, "(ite (<= %s %s) %s %s)", a1, a2, a1, a2) >= (int)sz) p->ok = false;
+                if (p->fp_mode) {
+                    if (snprintf(out, sz, "(fp.min %s %s)", a1, a2) >= (int)sz) p->ok = false;
+                } else {
+                    if (snprintf(out, sz, "(ite (<= %s %s) %s %s)", a1, a2, a1, a2) >= (int)sz) p->ok = false;
+                }
             } else if (is_max) {
-                if (snprintf(out, sz, "(ite (>= %s %s) %s %s)", a1, a2, a1, a2) >= (int)sz) p->ok = false;
-            } else if (is_div) {
-                const char *op = p->real_mode ? "/" : "div";
-                if (snprintf(out, sz, "(%s %s %s)", op, a1, a2) >= (int)sz) p->ok = false;
+                if (p->fp_mode) {
+                    if (snprintf(out, sz, "(fp.max %s %s)", a1, a2) >= (int)sz) p->ok = false;
+                } else {
+                    if (snprintf(out, sz, "(ite (>= %s %s) %s %s)", a1, a2, a1, a2) >= (int)sz) p->ok = false;
+                }
+            } else if (is_div_trunc) {
+                if (p->fp_mode) {
+                    if (snprintf(out, sz, "(fp.div RNE %s %s)", a1, a2) >= (int)sz) p->ok = false;
+                } else {
+                    if (snprintf(out, sz, "(ite (>= %s 0) (div %s %s) (- (div (- %s) %s)))", a1, a1, a2, a1, a2) >= (int)sz) p->ok = false;
+                }
+            } else if (is_div_floor) {
+                if (p->fp_mode) {
+                    p->ok = false;
+                } else {
+                    if (snprintf(out, sz, "(ite (> %s 0) (div %s %s) (div (- %s) (- %s)))", a2, a1, a2, a1, a2) >= (int)sz) p->ok = false;
+                }
+            } else if (is_rem) {
+                if (p->fp_mode) {
+                    p->ok = false;
+                } else {
+                    if (snprintf(out, sz, "(- %s (* %s (ite (>= %s 0) (div %s %s) (- (div (- %s) %s)))))", a1, a2, a1, a1, a2, a1, a2) >= (int)sz) p->ok = false;
+                }
             } else {
-                if (p->real_mode || snprintf(out, sz, "(mod %s %s)", a1, a2) >= (int)sz) p->ok = false;
+                if (p->fp_mode || snprintf(out, sz, "(mod %s %s)", a1, a2) >= (int)sz) p->ok = false;
             }
             return;
         }
@@ -344,15 +421,15 @@ static void smt_parse_primary(SmtParser *p, char *out, size_t sz) {
             p->ok = false;
             return;
         }
-        const Z3Binding *b = smt_find_binding(p, id);
-        if (!b) {
+        const Z3VarSlot *v = smt_find_var(p->env, p->env_count, id);
+        if (!v || v->opaque) {
             p->ok = false;
             return;
         }
-        if (p->real_mode && (b->kind == Z3_TY_INT || b->kind == Z3_TY_UINT)) {
-            if (snprintf(out, sz, "(to_real %s)", id) >= (int)sz) p->ok = false;
+        if (p->fp_mode && (v->kind == Z3_TY_INT || v->kind == Z3_TY_UINT)) {
+            if (snprintf(out, sz, "((_ to_fp 11 53) RNE (to_real %s))", v->ssa_name) >= (int)sz) p->ok = false;
         } else {
-            if (snprintf(out, sz, "%s", id) >= (int)sz) p->ok = false;
+            if (snprintf(out, sz, "%s", v->ssa_name) >= (int)sz) p->ok = false;
         }
         return;
     }
@@ -363,20 +440,28 @@ static void smt_parse_mul(SmtParser *p, char *out, size_t sz) {
     char lhs[512];
     smt_parse_primary(p, lhs, sizeof(lhs));
     while (p->ok) {
-        const char *op = NULL;
-        if (smt_match_op(p, "*")) op = "*";
-        else if (smt_match_op(p, "/")) op = p->real_mode ? "/" : "div";
-        else if (smt_match_op(p, "%")) {
-            if (p->real_mode) { p->ok = false; return; }
-            op = "mod";
-        } else break;
-        char rhs[512], tmp[512];
+        int kind = 0;
+        if (smt_match_op(p, "*")) kind = 1;
+        else if (smt_match_op(p, "/")) kind = 2;
+        else if (smt_match_op(p, "%")) kind = 3;
+        else break;
+        char rhs[512], tmp[768];
         smt_parse_primary(p, rhs, sizeof(rhs));
-        if (!p->ok || snprintf(tmp, sizeof(tmp), "(%s %s %s)", op, lhs, rhs) >= (int)sizeof(tmp)) {
+        if (!p->ok) return;
+        int w = -1;
+        if (p->fp_mode) {
+            if (kind == 1) w = snprintf(tmp, sizeof(tmp), "(fp.mul RNE %s %s)", lhs, rhs);
+            else if (kind == 2) w = snprintf(tmp, sizeof(tmp), "(fp.div RNE %s %s)", lhs, rhs);
+            else { p->ok = false; return; }
+        } else {
+            if (kind == 1) w = snprintf(tmp, sizeof(tmp), "(* %s %s)", lhs, rhs);
+            else if (kind == 2) w = snprintf(tmp, sizeof(tmp), "(ite (>= %s 0) (div %s %s) (- (div (- %s) %s)))", lhs, lhs, rhs, lhs, rhs);
+            else w = snprintf(tmp, sizeof(tmp), "(mod %s %s)", lhs, rhs);
+        }
+        if (w < 0 || w >= (int)sizeof(tmp) || snprintf(lhs, sizeof(lhs), "%s", tmp) >= (int)sizeof(lhs)) {
             p->ok = false;
             return;
         }
-        snprintf(lhs, sizeof(lhs), "%s", tmp);
     }
     if (snprintf(out, sz, "%s", lhs) >= (int)sz) p->ok = false;
 }
@@ -385,17 +470,23 @@ static void smt_parse_add(SmtParser *p, char *out, size_t sz) {
     char lhs[512];
     smt_parse_mul(p, lhs, sizeof(lhs));
     while (p->ok) {
-        const char *op = NULL;
-        if (smt_match_op(p, "+")) op = "+";
-        else if (smt_match_op(p, "-")) op = "-";
+        int kind = 0;
+        if (smt_match_op(p, "+")) kind = 1;
+        else if (smt_match_op(p, "-")) kind = 2;
         else break;
-        char rhs[512], tmp[512];
+        char rhs[512], tmp[768];
         smt_parse_mul(p, rhs, sizeof(rhs));
-        if (!p->ok || snprintf(tmp, sizeof(tmp), "(%s %s %s)", op, lhs, rhs) >= (int)sizeof(tmp)) {
+        if (!p->ok) return;
+        int w = -1;
+        if (p->fp_mode) {
+            w = snprintf(tmp, sizeof(tmp), "(%s RNE %s %s)", kind == 1 ? "fp.add" : "fp.sub", lhs, rhs);
+        } else {
+            w = snprintf(tmp, sizeof(tmp), "(%s %s %s)", kind == 1 ? "+" : "-", lhs, rhs);
+        }
+        if (w < 0 || w >= (int)sizeof(tmp) || snprintf(lhs, sizeof(lhs), "%s", tmp) >= (int)sizeof(lhs)) {
             p->ok = false;
             return;
         }
-        snprintf(lhs, sizeof(lhs), "%s", tmp);
     }
     if (snprintf(out, sz, "%s", lhs) >= (int)sz) p->ok = false;
 }
@@ -408,7 +499,7 @@ static void smt_parse_shift(SmtParser *p, char *out, size_t sz) {
         if (smt_match_op(p, "<<")) is_shl = true;
         else if (smt_match_op(p, ">>")) is_shl = false;
         else break;
-        if (p->real_mode) { p->ok = false; return; }
+        if (p->fp_mode) { p->ok = false; return; }
         smt_skip_ws(p);
         if (!isdigit((unsigned char)p->s[p->pos])) { p->ok = false; return; }
         unsigned long sh = 0;
@@ -417,12 +508,12 @@ static void smt_parse_shift(SmtParser *p, char *out, size_t sz) {
             if (sh > 62) { p->ok = false; return; }
         }
         unsigned long long factor = 1ULL << sh;
-        char tmp[512];
-        if (snprintf(tmp, sizeof(tmp), "(%s %s %llu)", is_shl ? "*" : "div", lhs, factor) >= (int)sizeof(tmp)) {
+        char tmp[768];
+        if (snprintf(tmp, sizeof(tmp), "(%s %s %llu)", is_shl ? "*" : "div", lhs, factor) >= (int)sizeof(tmp) ||
+            snprintf(lhs, sizeof(lhs), "%s", tmp) >= (int)sizeof(lhs)) {
             p->ok = false;
             return;
         }
-        snprintf(lhs, sizeof(lhs), "%s", tmp);
     }
     if (snprintf(out, sz, "%s", lhs) >= (int)sz) p->ok = false;
 }
@@ -431,39 +522,50 @@ static void smt_parse_cmp(SmtParser *p, char *out, size_t sz) {
     char lhs[512];
     smt_parse_shift(p, lhs, sizeof(lhs));
     if (!p->ok) return;
-    const char *op = NULL;
-    bool neg_eq = false;
-    if (smt_match_op(p, "==")) op = "=";
-    else if (smt_match_op(p, "!=")) { op = "="; neg_eq = true; }
-    else if (smt_match_op(p, "<=")) op = "<=";
-    else if (smt_match_op(p, ">=")) op = ">=";
-    else if (smt_match_op(p, "<")) op = "<";
-    else if (smt_match_op(p, ">")) op = ">";
-    if (!op) {
+    int cmp = 0;
+    if (smt_match_op(p, "==")) cmp = 1;
+    else if (smt_match_op(p, "!=")) cmp = 2;
+    else if (smt_match_op(p, "<=")) cmp = 3;
+    else if (smt_match_op(p, ">=")) cmp = 4;
+    else if (smt_match_op(p, "<")) cmp = 5;
+    else if (smt_match_op(p, ">")) cmp = 6;
+    if (cmp == 0) {
         if (snprintf(out, sz, "%s", lhs) >= (int)sz) p->ok = false;
         return;
     }
     char rhs[512];
     smt_parse_shift(p, rhs, sizeof(rhs));
     if (!p->ok) return;
-    if (neg_eq) {
-        if (snprintf(out, sz, "(not (= %s %s))", lhs, rhs) >= (int)sz) p->ok = false;
+    int w = -1;
+    if (p->fp_mode) {
+        if (cmp == 1) w = snprintf(out, sz, "(fp.eq %s %s)", lhs, rhs);
+        else if (cmp == 2) w = snprintf(out, sz, "(not (fp.eq %s %s))", lhs, rhs);
+        else if (cmp == 3) w = snprintf(out, sz, "(fp.leq %s %s)", lhs, rhs);
+        else if (cmp == 4) w = snprintf(out, sz, "(fp.geq %s %s)", lhs, rhs);
+        else if (cmp == 5) w = snprintf(out, sz, "(fp.lt %s %s)", lhs, rhs);
+        else w = snprintf(out, sz, "(fp.gt %s %s)", lhs, rhs);
     } else {
-        if (snprintf(out, sz, "(%s %s %s)", op, lhs, rhs) >= (int)sz) p->ok = false;
+        if (cmp == 1) w = snprintf(out, sz, "(= %s %s)", lhs, rhs);
+        else if (cmp == 2) w = snprintf(out, sz, "(not (= %s %s))", lhs, rhs);
+        else if (cmp == 3) w = snprintf(out, sz, "(<= %s %s)", lhs, rhs);
+        else if (cmp == 4) w = snprintf(out, sz, "(>= %s %s)", lhs, rhs);
+        else if (cmp == 5) w = snprintf(out, sz, "(< %s %s)", lhs, rhs);
+        else w = snprintf(out, sz, "(> %s %s)", lhs, rhs);
     }
+    if (w < 0 || w >= (int)sz) p->ok = false;
 }
 
 static void smt_parse_and(SmtParser *p, char *out, size_t sz) {
     char lhs[512];
     smt_parse_cmp(p, lhs, sizeof(lhs));
     while (p->ok && (smt_match_kw(p, "and") || smt_match_op(p, "&&"))) {
-        char rhs[512], tmp[512];
+        char rhs[512], tmp[768];
         smt_parse_cmp(p, rhs, sizeof(rhs));
-        if (!p->ok || snprintf(tmp, sizeof(tmp), "(and %s %s)", lhs, rhs) >= (int)sizeof(tmp)) {
+        if (!p->ok || snprintf(tmp, sizeof(tmp), "(and %s %s)", lhs, rhs) >= (int)sizeof(tmp) ||
+            snprintf(lhs, sizeof(lhs), "%s", tmp) >= (int)sizeof(lhs)) {
             p->ok = false;
             return;
         }
-        snprintf(lhs, sizeof(lhs), "%s", tmp);
     }
     if (snprintf(out, sz, "%s", lhs) >= (int)sz) p->ok = false;
 }
@@ -472,19 +574,19 @@ static void smt_parse_or(SmtParser *p, char *out, size_t sz) {
     char lhs[512];
     smt_parse_and(p, lhs, sizeof(lhs));
     while (p->ok && (smt_match_kw(p, "or") || smt_match_op(p, "||"))) {
-        char rhs[512], tmp[512];
+        char rhs[512], tmp[768];
         smt_parse_and(p, rhs, sizeof(rhs));
-        if (!p->ok || snprintf(tmp, sizeof(tmp), "(or %s %s)", lhs, rhs) >= (int)sizeof(tmp)) {
+        if (!p->ok || snprintf(tmp, sizeof(tmp), "(or %s %s)", lhs, rhs) >= (int)sizeof(tmp) ||
+            snprintf(lhs, sizeof(lhs), "%s", tmp) >= (int)sizeof(lhs)) {
             p->ok = false;
             return;
         }
-        snprintf(lhs, sizeof(lhs), "%s", tmp);
     }
     if (snprintf(out, sz, "%s", lhs) >= (int)sz) p->ok = false;
 }
 
-static bool expr_to_smt2_typed(const char *expr, const Z3Binding *binds, int bind_count, bool real_mode, char *out, size_t sz) {
-    SmtParser p = { expr, 0, binds, bind_count, real_mode, true };
+static bool expr_to_smt2_env(const char *expr, const Z3VarSlot *env, int env_count, bool fp_mode, char *out, size_t sz) {
+    SmtParser p = { expr, 0, env, env_count, fp_mode, true };
     smt_parse_or(&p, out, sz);
     smt_skip_ws(&p);
     return p.ok && p.s[p.pos] == '\0';
@@ -509,17 +611,17 @@ static bool parse_znnlm_type_spec(const char *ts, Z3ValKind *kind_out, int *bits
     return false;
 }
 
-static void emit_type_bounds_smt(FILE *sf, const char *expr_smt, Z3ValKind kind, int bits) {
+static void emit_type_bounds_smt(FILE *sf, const char *sym, Z3ValKind kind, int bits) {
     if (kind == Z3_TY_INT) {
-        if (bits == 8) fprintf(sf, "(assert (and (>= %s (- 128)) (<= %s 127)))\n", expr_smt, expr_smt);
-        else if (bits == 16) fprintf(sf, "(assert (and (>= %s (- 32768)) (<= %s 32767)))\n", expr_smt, expr_smt);
-        else if (bits == 32) fprintf(sf, "(assert (and (>= %s (- 2147483648)) (<= %s 2147483647)))\n", expr_smt, expr_smt);
-        else fprintf(sf, "(assert (and (>= %s (- 9223372036854775808)) (<= %s 9223372036854775807)))\n", expr_smt, expr_smt);
+        if (bits == 8) fprintf(sf, "(assert (and (>= %s (- 128)) (<= %s 127)))\n", sym, sym);
+        else if (bits == 16) fprintf(sf, "(assert (and (>= %s (- 32768)) (<= %s 32767)))\n", sym, sym);
+        else if (bits == 32) fprintf(sf, "(assert (and (>= %s (- 2147483648)) (<= %s 2147483647)))\n", sym, sym);
+        else fprintf(sf, "(assert (and (>= %s (- 9223372036854775808)) (<= %s 9223372036854775807)))\n", sym, sym);
     } else if (kind == Z3_TY_UINT) {
-        if (bits == 8) fprintf(sf, "(assert (and (>= %s 0) (<= %s 255)))\n", expr_smt, expr_smt);
-        else if (bits == 16) fprintf(sf, "(assert (and (>= %s 0) (<= %s 65535)))\n", expr_smt, expr_smt);
-        else if (bits == 32) fprintf(sf, "(assert (and (>= %s 0) (<= %s 4294967295)))\n", expr_smt, expr_smt);
-        else fprintf(sf, "(assert (and (>= %s 0) (<= %s 18446744073709551615)))\n", expr_smt, expr_smt);
+        if (bits == 8) fprintf(sf, "(assert (and (>= %s 0) (<= %s 255)))\n", sym, sym);
+        else if (bits == 16) fprintf(sf, "(assert (and (>= %s 0) (<= %s 65535)))\n", sym, sym);
+        else if (bits == 32) fprintf(sf, "(assert (and (>= %s 0) (<= %s 4294967295)))\n", sym, sym);
+        else fprintf(sf, "(assert (and (>= %s 0) (<= %s 18446744073709551615)))\n", sym, sym);
     }
 }
 
@@ -537,56 +639,28 @@ static void emit_overflow_negation_smt(FILE *sf, const char *expr_smt, Z3ValKind
     }
 }
 
-typedef struct {
-    char name[64];
-    char sum_smt[512];
-    bool is_real;
-} Z3ArrayLit;
-
-typedef struct {
-    char expr[512];
-    char label[256];
-    bool is_real;
-} Z3LibObligation;
-
-static bool parse_array_lit_sum_smt(const char *rhs, const Z3Binding *binds, int bind_count, bool *is_real_out, char *sum_out, size_t sz) {
-    const char *lb = strchr(rhs, '{');
-    const char *rb = lb ? strrchr(rhs, '}') : NULL;
-    if (!lb || !rb || rb <= lb + 1) return false;
-    bool is_real = (strstr(rhs, "f64") != NULL || strstr(rhs, "f32") != NULL);
-    char inner[512];
-    size_t ilen = (size_t)(rb - (lb + 1));
-    if (ilen >= sizeof(inner)) return false;
-    memcpy(inner, lb + 1, ilen);
-    inner[ilen] = '\0';
-    char acc[512] = {0};
-    int elems = 0;
-    char *tok = inner;
-    while (*tok) {
-        while (*tok == ' ' || *tok == '\t' || *tok == ',') tok++;
-        if (*tok == '\0') break;
-        char *end = strchr(tok, ',');
-        if (end) *end = '\0';
-        char *e = tok + strlen(tok);
-        while (e > tok && isspace((unsigned char)e[-1])) *(--e) = '\0';
-        if (*tok != '\0') {
-            char esmt[256];
-            if (!expr_to_smt2_typed(tok, binds, bind_count, is_real, esmt, sizeof(esmt))) return false;
-            if (elems == 0) {
-                snprintf(acc, sizeof(acc), "%s", esmt);
-            } else {
-                char tmp[512];
-                if (snprintf(tmp, sizeof(tmp), "(+ %s %s)", acc, esmt) >= (int)sizeof(tmp)) return false;
-                snprintf(acc, sizeof(acc), "%s", tmp);
-            }
-            elems++;
-        }
-        if (!end) break;
-        tok = end + 1;
+static void emit_ssa_preamble(FILE *sf, const Z3SsaDef *defs, int def_limit, const Z3Contract *contracts, int c_limit) {
+    fprintf(sf, "(set-logic ALL)\n");
+    for (int i = 0; i < def_limit; i++) {
+        const char *sort = (defs[i].kind == Z3_TY_REAL) ? "(_ FloatingPoint 11 53)" :
+                           (defs[i].kind == Z3_TY_BOOL) ? "Bool" : "Int";
+        fprintf(sf, "(declare-const %s %s)\n", defs[i].ssa_name, sort);
+        emit_type_bounds_smt(sf, defs[i].ssa_name, defs[i].kind, defs[i].bits);
     }
-    if (elems == 0 || snprintf(sum_out, sz, "%s", acc) >= (int)sz) return false;
-    *is_real_out = is_real;
-    return true;
+    for (int i = 0; i < def_limit; i++) {
+        if (defs[i].has_init) {
+            fprintf(sf, "(assert (= %s %s))\n", defs[i].ssa_name, defs[i].init_smt);
+        }
+    }
+    for (int pi = 0; pi < c_limit; pi++) {
+        if (contracts[pi].kind == 1) {
+            bool fpm = expr_uses_fp(contracts[pi].expr, contracts[pi].env, contracts[pi].env_count);
+            char pre_smt[768];
+            if (expr_to_smt2_env(contracts[pi].expr, contracts[pi].env, contracts[pi].env_count, fpm, pre_smt, sizeof(pre_smt))) {
+                fprintf(sf, "(assert %s)\n", pre_smt);
+            }
+        }
+    }
 }
 
 static bool extract_nth_arg(const char *args, int idx, char *out, size_t sz) {
@@ -614,10 +688,91 @@ static bool extract_nth_arg(const char *args, int idx, char *out, size_t sz) {
     }
 }
 
-static void collect_native_lib_obligations(const char *trim, Z3LibObligation *obs, int *ob_count) {
-    if (*ob_count >= 64) return;
+static bool parse_array_lit_sum_real(const char *rhs, bool *is_real_out, char *sum_out, size_t sz) {
+    const char *lb = strchr(rhs, '{');
+    const char *rb = lb ? strrchr(rhs, '}') : NULL;
+    if (!lb || !rb || rb <= lb + 1) return false;
+    bool is_real = (strstr(rhs, "f64") != NULL || strstr(rhs, "f32") != NULL);
+    if (!is_real) return false;
+    char inner[512];
+    size_t ilen = (size_t)(rb - (lb + 1));
+    if (ilen >= sizeof(inner)) return false;
+    memcpy(inner, lb + 1, ilen);
+    inner[ilen] = '\0';
+    char acc[512] = {0};
+    int elems = 0;
+    char *tok = inner;
+    while (*tok) {
+        while (*tok == ' ' || *tok == '\t' || *tok == ',') tok++;
+        if (*tok == '\0') break;
+        char *end = strchr(tok, ',');
+        if (end) *end = '\0';
+        char *e = tok + strlen(tok);
+        while (e > tok && isspace((unsigned char)e[-1])) *(--e) = '\0';
+        if (*tok != '\0') {
+            bool neg = false;
+            const char *num = tok;
+            if (*num == '-') { neg = true; num++; }
+            char rs[128], esmt[160];
+            if (!parse_scientific_to_smt_real(num, rs, sizeof(rs))) return false;
+            if (neg) snprintf(esmt, sizeof(esmt), "(- %s)", rs);
+            else snprintf(esmt, sizeof(esmt), "%s", rs);
+            if (elems == 0) {
+                snprintf(acc, sizeof(acc), "%s", esmt);
+            } else {
+                char tmp[512];
+                if (snprintf(tmp, sizeof(tmp), "(+ %s %s)", acc, esmt) >= (int)sizeof(tmp)) return false;
+                snprintf(acc, sizeof(acc), "%s", tmp);
+            }
+            elems++;
+        }
+        if (!end) break;
+        tok = end + 1;
+    }
+    if (elems == 0 || snprintf(sum_out, sz, "%s", acc) >= (int)sz) return false;
+    *is_real_out = true;
+    return true;
+}
+
+static void record_ssa_var(Z3VarSlot *env, int *env_count, Z3SsaDef *defs, int *def_count,
+                           const char *name, const char *init_smt, bool has_init, Z3ValKind kind, int bits, bool opaque) {
+    int slot = -1;
+    for (int i = 0; i < *env_count; i++) {
+        if (strcmp(env[i].name, name) == 0) { slot = i; break; }
+    }
+    if (slot < 0) {
+        if (*env_count >= 128) return;
+        slot = (*env_count)++;
+        snprintf(env[slot].name, sizeof(env[0].name), "%s", name);
+        env[slot].ver = 0;
+    } else {
+        env[slot].ver++;
+    }
+    env[slot].kind = kind;
+    env[slot].bits = bits;
+    env[slot].opaque = opaque;
+    snprintf(env[slot].ssa_name, sizeof(env[0].ssa_name), "%s__v%d", name, env[slot].ver);
+
+    if (!opaque && *def_count < 256) {
+        int di = (*def_count)++;
+        snprintf(defs[di].name, sizeof(defs[0].name), "%s", name);
+        snprintf(defs[di].ssa_name, sizeof(defs[0].ssa_name), "%s", env[slot].ssa_name);
+        if (has_init && init_smt) {
+            snprintf(defs[di].init_smt, sizeof(defs[0].init_smt), "%s", init_smt);
+            defs[di].has_init = true;
+        } else {
+            defs[di].init_smt[0] = '\0';
+            defs[di].has_init = false;
+        }
+        defs[di].kind = kind;
+        defs[di].bits = bits;
+    }
+}
+
+static void collect_native_lib_obligations(const char *trim, const Z3VarSlot *env, int env_count, int def_count,
+                                           Z3LibObligation *obs, int *ob_count) {
     const char *call = NULL;
-    if ((call = strstr(trim, "gfx.Canvas.init(")) != NULL) {
+    if (*ob_count < 64 && (call = strstr(trim, "gfx.Canvas.init(")) != NULL) {
         const char *open_p = strchr(call, '(');
         char *close_p = open_p ? find_matching_paren((char *)(uintptr_t)open_p) : NULL;
         if (open_p && close_p) {
@@ -627,15 +782,20 @@ static void collect_native_lib_obligations(const char *trim, Z3LibObligation *ob
                 memcpy(args, open_p + 1, alen);
                 args[alen] = '\0';
                 if (extract_nth_arg(args, 0, w, sizeof(w)) && extract_nth_arg(args, 1, h, sizeof(h))) {
-                    snprintf(obs[*ob_count].expr, sizeof(obs[0].expr), "(%s) > 0 and (%s) > 0 and (%s) <= 4096 and (%s) <= 4096", w, h, w, h);
-                    snprintf(obs[*ob_count].label, sizeof(obs[0].label), "gfx.Canvas.init(%s, %s)", w, h);
-                    obs[*ob_count].is_real = false;
-                    (*ob_count)++;
+                    int oi = (*ob_count)++;
+                    snprintf(obs[oi].expr, sizeof(obs[0].expr), "(%s) > 0 and (%s) > 0 and (%s) <= 4096 and (%s) <= 4096", w, h, w, h);
+                    snprintf(obs[oi].label, sizeof(obs[0].label), "gfx.Canvas.init(%s, %s)", w, h);
+                    obs[oi].is_real = false;
+                    obs[oi].def_limit = def_count;
+                    obs[oi].env_count = env_count;
+                    memcpy(obs[oi].env, env, (size_t)env_count * sizeof(Z3VarSlot));
                 }
             }
         }
     }
-    if (*ob_count < 64 && ((call = strstr(trim, "math.Rational.initChecked(")) != NULL || (call = strstr(trim, "math.Rational.init(")) != NULL || (call = strstr(trim, "Rational.initChecked(")) != NULL)) {
+    if (*ob_count < 64 && ((call = strstr(trim, "math.Rational.initChecked(")) != NULL ||
+                           (call = strstr(trim, "math.Rational.init(")) != NULL ||
+                           (call = strstr(trim, "Rational.initChecked(")) != NULL)) {
         const char *open_p = strchr(call, '(');
         char *close_p = open_p ? find_matching_paren((char *)(uintptr_t)open_p) : NULL;
         if (open_p && close_p) {
@@ -645,10 +805,13 @@ static void collect_native_lib_obligations(const char *trim, Z3LibObligation *ob
                 memcpy(args, open_p + 1, alen);
                 args[alen] = '\0';
                 if (extract_nth_arg(args, 1, den, sizeof(den))) {
-                    snprintf(obs[*ob_count].expr, sizeof(obs[0].expr), "(%s) != 0", den);
-                    snprintf(obs[*ob_count].label, sizeof(obs[0].label), "math.Rational.init denominator (%s != 0)", den);
-                    obs[*ob_count].is_real = false;
-                    (*ob_count)++;
+                    int oi = (*ob_count)++;
+                    snprintf(obs[oi].expr, sizeof(obs[0].expr), "(%s) != 0", den);
+                    snprintf(obs[oi].label, sizeof(obs[0].label), "Rational.init denominator (%s != 0)", den);
+                    obs[oi].is_real = false;
+                    obs[oi].def_limit = def_count;
+                    obs[oi].env_count = env_count;
+                    memcpy(obs[oi].env, env, (size_t)env_count * sizeof(Z3VarSlot));
                 }
             }
         }
@@ -663,10 +826,13 @@ static void collect_native_lib_obligations(const char *trim, Z3LibObligation *ob
                 memcpy(args, open_p + 1, alen);
                 args[alen] = '\0';
                 if (extract_nth_arg(args, 1, b_arg, sizeof(b_arg))) {
-                    snprintf(obs[*ob_count].expr, sizeof(obs[0].expr), "(%s) != 0.0", b_arg);
-                    snprintf(obs[*ob_count].label, sizeof(obs[0].label), "math.IntervalF64.divChecked divisor (%s != 0)", b_arg);
-                    obs[*ob_count].is_real = true;
-                    (*ob_count)++;
+                    int oi = (*ob_count)++;
+                    snprintf(obs[oi].expr, sizeof(obs[0].expr), "(%s) != 0.0", b_arg);
+                    snprintf(obs[oi].label, sizeof(obs[0].label), "IntervalF64.divChecked (%s != 0)", b_arg);
+                    obs[oi].is_real = true;
+                    obs[oi].def_limit = def_count;
+                    obs[oi].env_count = env_count;
+                    memcpy(obs[oi].env, env, (size_t)env_count * sizeof(Z3VarSlot));
                 }
             }
         }
@@ -681,10 +847,13 @@ static void collect_native_lib_obligations(const char *trim, Z3LibObligation *ob
                 memcpy(args, open_p + 1, alen);
                 args[alen] = '\0';
                 if (extract_nth_arg(args, 0, dim, sizeof(dim)) && extract_nth_arg(args, 3, tol, sizeof(tol))) {
-                    snprintf(obs[*ob_count].expr, sizeof(obs[0].expr), "(%s) > 0 and (%s) > 0.0", dim, tol);
-                    snprintf(obs[*ob_count].label, sizeof(obs[0].label), "math.solveLinearGaussPivotF64Checked(dim=%s, tol=%s)", dim, tol);
-                    obs[*ob_count].is_real = true;
-                    (*ob_count)++;
+                    int oi = (*ob_count)++;
+                    snprintf(obs[oi].expr, sizeof(obs[0].expr), "(%s) > 0 and (%s) > 0.0", dim, tol);
+                    snprintf(obs[oi].label, sizeof(obs[0].label), "solveLinearGaussPivotF64Checked(dim=%s, tol=%s)", dim, tol);
+                    obs[oi].is_real = true;
+                    obs[oi].def_limit = def_count;
+                    obs[oi].env_count = env_count;
+                    memcpy(obs[oi].env, env, (size_t)env_count * sizeof(Z3VarSlot));
                 }
             }
         }
@@ -699,10 +868,13 @@ static void collect_native_lib_obligations(const char *trim, Z3LibObligation *ob
                 memcpy(args, open_p + 1, alen);
                 args[alen] = '\0';
                 if (extract_nth_arg(args, 0, r, sizeof(r)) && extract_nth_arg(args, 1, g, sizeof(g)) && extract_nth_arg(args, 2, b, sizeof(b))) {
-                    snprintf(obs[*ob_count].expr, sizeof(obs[0].expr), "(%s) >= 0 and (%s) <= 255 and (%s) >= 0 and (%s) <= 255 and (%s) >= 0 and (%s) <= 255", r, r, g, g, b, b);
-                    snprintf(obs[*ob_count].label, sizeof(obs[0].label), "gfx.Color.rgb(%s, %s, %s)", r, g, b);
-                    obs[*ob_count].is_real = false;
-                    (*ob_count)++;
+                    int oi = (*ob_count)++;
+                    snprintf(obs[oi].expr, sizeof(obs[0].expr), "(%s) >= 0 and (%s) <= 255 and (%s) >= 0 and (%s) <= 255 and (%s) >= 0 and (%s) <= 255", r, r, g, g, b, b);
+                    snprintf(obs[oi].label, sizeof(obs[0].label), "gfx.Color.rgb(%s, %s, %s)", r, g, b);
+                    obs[oi].is_real = false;
+                    obs[oi].def_limit = def_count;
+                    obs[oi].env_count = env_count;
+                    memcpy(obs[oi].env, env, (size_t)env_count * sizeof(Z3VarSlot));
                 }
             }
         }
@@ -717,38 +889,21 @@ static void collect_native_lib_obligations(const char *trim, Z3LibObligation *ob
                 memcpy(args, open_p + 1, alen);
                 args[alen] = '\0';
                 if (extract_nth_arg(args, 0, r, sizeof(r)) && extract_nth_arg(args, 1, g, sizeof(g)) && extract_nth_arg(args, 2, b, sizeof(b))) {
-                    snprintf(obs[*ob_count].expr, sizeof(obs[0].expr), "(%s) >= 0.0 and (%s) <= 1.0 and (%s) >= 0.0 and (%s) <= 1.0 and (%s) >= 0.0 and (%s) <= 1.0", r, r, g, g, b, b);
-                    snprintf(obs[*ob_count].label, sizeof(obs[0].label), "gfx.Color.fromFloat(%s, %s, %s)", r, g, b);
-                    obs[*ob_count].is_real = true;
-                    (*ob_count)++;
+                    int oi = (*ob_count)++;
+                    snprintf(obs[oi].expr, sizeof(obs[0].expr), "(%s) >= 0.0 and (%s) <= 1.0 and (%s) >= 0.0 and (%s) <= 1.0 and (%s) >= 0.0 and (%s) <= 1.0", r, r, g, g, b, b);
+                    snprintf(obs[oi].label, sizeof(obs[0].label), "gfx.Color.fromFloat(%s, %s, %s)", r, g, b);
+                    obs[oi].is_real = true;
+                    obs[oi].def_limit = def_count;
+                    obs[oi].env_count = env_count;
+                    memcpy(obs[oi].env, env, (size_t)env_count * sizeof(Z3VarSlot));
                 }
             }
         }
     }
 }
 
-static void upsert_z3_binding(Z3Binding *binds, int *bind_count, const char *name, const char *init_expr, Z3ValKind kind, int bits) {
-    for (int i = 0; i < *bind_count; i++) {
-        if (strcmp(binds[i].name, name) == 0) {
-            snprintf(binds[i].init_expr, sizeof(binds[0].init_expr), "%s", init_expr);
-            binds[i].has_init = true;
-            binds[i].kind = kind;
-            binds[i].bits = bits;
-            return;
-        }
-    }
-    if (*bind_count < 128) {
-        snprintf(binds[*bind_count].name, sizeof(binds[0].name), "%s", name);
-        snprintf(binds[*bind_count].init_expr, sizeof(binds[0].init_expr), "%s", init_expr);
-        binds[*bind_count].has_init = true;
-        binds[*bind_count].kind = kind;
-        binds[*bind_count].bits = bits;
-        (*bind_count)++;
-    }
-}
-
-static bool try_bind_native_lib_expr(const char *name, const char *rhs, const Z3ArrayLit *arrs, int arr_count, Z3Binding *binds, int *bind_count) {
-    if (*bind_count >= 128) return false;
+static bool try_bind_native_lib_ssa(const char *name, const char *rhs, const Z3ArrayLit *arrs, int arr_count,
+                                    Z3VarSlot *env, int *env_count, Z3SsaDef *defs, int *def_count) {
     const char *p = NULL;
     if ((p = strstr(rhs, "math.sumF64NeumaierChecked(")) != NULL) {
         const char *open_p = strchr(p, '(');
@@ -765,10 +920,11 @@ static bool try_bind_native_lib_expr(const char *name, const char *rhs, const Z3
                 if (ae) *ae = '\0';
                 for (int ai = 0; ai < arr_count; ai++) {
                     if (strcmp(arrs[ai].name, an) == 0) {
-                        char tmp_smt[640];
-                        snprintf(tmp_smt, sizeof(tmp_smt), "__SMT__%s", arrs[ai].sum_smt);
-                        upsert_z3_binding(binds, bind_count, name, tmp_smt, Z3_TY_REAL, 64);
-                        return true;
+                        char fp_smt[640];
+                        if (wrap_fp64_const(arrs[ai].sum_real_smt, fp_smt, sizeof(fp_smt))) {
+                            record_ssa_var(env, env_count, defs, def_count, name, fp_smt, true, Z3_TY_REAL, 64, false);
+                            return true;
+                        }
                     }
                 }
             }
@@ -783,11 +939,9 @@ static bool try_bind_native_lib_expr(const char *name, const char *rhs, const Z3
             if (alen > 0 && alen < sizeof(arg)) {
                 memcpy(arg, open_p + 1, alen);
                 arg[alen] = '\0';
-                char esmt[256];
-                if (expr_to_smt2_typed(arg, binds, *bind_count, true, esmt, sizeof(esmt))) {
-                    char tmp_smt[640];
-                    snprintf(tmp_smt, sizeof(tmp_smt), "__SMT__%s", esmt);
-                    upsert_z3_binding(binds, bind_count, name, tmp_smt, Z3_TY_REAL, 64);
+                char esmt[512];
+                if (expr_to_smt2_env(arg, env, *env_count, true, esmt, sizeof(esmt))) {
+                    record_ssa_var(env, env_count, defs, def_count, name, esmt, true, Z3_TY_REAL, 64, false);
                     return true;
                 }
             }
@@ -797,55 +951,22 @@ static bool try_bind_native_lib_expr(const char *name, const char *rhs, const Z3
         const char *open_p = strchr(p, '(');
         char *close_p = open_p ? find_matching_paren((char *)(uintptr_t)open_p) : NULL;
         if (open_p && close_p) {
-            char args[256], a1[128], a2[128], s1[256], s2[256];
+            char args[256], a1[128], a2[128], s1[256], s2[256], div_smt[640];
             size_t alen = (size_t)(close_p - (open_p + 1));
             if (alen < sizeof(args)) {
                 memcpy(args, open_p + 1, alen);
                 args[alen] = '\0';
                 if (extract_nth_arg(args, 0, a1, sizeof(a1)) && extract_nth_arg(args, 1, a2, sizeof(a2)) &&
-                    expr_to_smt2_typed(a1, binds, *bind_count, true, s1, sizeof(s1)) &&
-                    expr_to_smt2_typed(a2, binds, *bind_count, true, s2, sizeof(s2))) {
-                    char tmp_smt[640];
-                    snprintf(tmp_smt, sizeof(tmp_smt), "__SMT__(/ %s %s)", s1, s2);
-                    upsert_z3_binding(binds, bind_count, name, tmp_smt, Z3_TY_REAL, 64);
+                    expr_to_smt2_env(a1, env, *env_count, true, s1, sizeof(s1)) &&
+                    expr_to_smt2_env(a2, env, *env_count, true, s2, sizeof(s2))) {
+                    snprintf(div_smt, sizeof(div_smt), "(fp.div RNE %s %s)", s1, s2);
+                    record_ssa_var(env, env_count, defs, def_count, name, div_smt, true, Z3_TY_REAL, 64, false);
                     return true;
                 }
             }
         }
     }
     return false;
-}
-
-static void emit_smt_preamble(FILE *sf, const Z3Binding *binds, int b_limit, const Z3Contract *contracts, int c_limit) {
-    fprintf(sf, "(set-logic ALL)\n");
-    for (int bi = 0; bi < b_limit; bi++) {
-        const char *sort = (binds[bi].kind == Z3_TY_REAL) ? "Real" :
-                           (binds[bi].kind == Z3_TY_BOOL) ? "Bool" : "Int";
-        fprintf(sf, "(declare-const %s %s)\n", binds[bi].name, sort);
-        emit_type_bounds_smt(sf, binds[bi].name, binds[bi].kind, binds[bi].bits);
-    }
-    for (int bi = 0; bi < b_limit; bi++) {
-        if (binds[bi].has_init) {
-            if (strncmp(binds[bi].init_expr, "__SMT__", 7) == 0) {
-                fprintf(sf, "(assert (= %s %s))\n", binds[bi].name, binds[bi].init_expr + 7);
-            } else {
-                bool rmode = (binds[bi].kind == Z3_TY_REAL);
-                char init_smt[512];
-                if (expr_to_smt2_typed(binds[bi].init_expr, binds, bi, rmode, init_smt, sizeof(init_smt))) {
-                    fprintf(sf, "(assert (= %s %s))\n", binds[bi].name, init_smt);
-                }
-            }
-        }
-    }
-    for (int pi = 0; pi < c_limit; pi++) {
-        if (contracts[pi].kind == 1) {
-            bool rmode = expr_uses_real(contracts[pi].expr, binds, b_limit);
-            char pre_smt[512];
-            if (expr_to_smt2_typed(contracts[pi].expr, binds, b_limit, rmode, pre_smt, sizeof(pre_smt))) {
-                fprintf(sf, "(assert %s)\n", pre_smt);
-            }
-        }
-    }
 }
 
 static int run_z3_smt_file(const char *z3_bin, const char *smt_path, const char *out_path, char *verdict, size_t verdict_sz) {
@@ -908,8 +1029,10 @@ static void dump_z3_counterexample(const char *z3_bin, const char *smt_path, con
 int z3_verify_contracts_in_source(const char *stage_dir, const char *src_buf, bool strict_require_z3, int *proved_out, int *skipped_out) {
     *proved_out = 0;
     *skipped_out = 0;
-    Z3Binding binds[128];
-    int bind_count = 0;
+    Z3VarSlot env[128];
+    int env_count = 0;
+    Z3SsaDef defs[256];
+    int def_count = 0;
     Z3Contract contracts[128];
     int contract_count = 0;
     Z3ArrayLit arrs[32];
@@ -917,7 +1040,20 @@ int z3_verify_contracts_in_source(const char *stage_dir, const char *src_buf, bo
     Z3LibObligation lib_obs[64];
     int lib_ob_count = 0;
 
+    typedef struct {
+        char name[64];
+        char raw_rhs[384];
+        Z3ValKind kind;
+        int bits;
+        int def_limit;
+        Z3VarSlot env[128];
+        int env_count;
+    } Z3ArithCheck;
+    Z3ArithCheck arith_checks[128];
+    int arith_count = 0;
+
     bool relaxed = (getenv("ZNNLM_Z3_RELAXED") != NULL && strcmp(getenv("ZNNLM_Z3_RELAXED"), "1") == 0);
+    int block_depth = 0;
 
     const char *cur = src_buf;
     while (*cur != '\0') {
@@ -930,9 +1066,9 @@ int z3_verify_contracts_in_source(const char *stage_dir, const char *src_buf, bo
 
         char *trim = line;
         while (*trim == ' ' || *trim == '\t') trim++;
-        collect_native_lib_obligations(trim, lib_obs, &lib_ob_count);
+        collect_native_lib_obligations(trim, env, env_count, def_count, lib_obs, &lib_ob_count);
 
-        if ((strncmp(trim, "const ", 6) == 0 || strncmp(trim, "var ", 4) == 0) && bind_count < 128) {
+        if ((strncmp(trim, "const ", 6) == 0 || strncmp(trim, "var ", 4) == 0)) {
             char *p = trim + (trim[0] == 'c' ? 6 : 4);
             while (*p == ' ' || *p == '\t') p++;
             char name[64];
@@ -956,61 +1092,134 @@ int z3_verify_contracts_in_source(const char *stage_dir, const char *src_buf, bo
                     *semi = '\0';
                     size_t rlen = strlen(rhs);
                     while (rlen > 0 && isspace((unsigned char)rhs[rlen - 1])) rhs[--rlen] = '\0';
-                    if (rlen > 0 && rlen < sizeof(binds[0].init_expr)) {
+                    if (rlen > 0 && rlen < 380) {
                         if (!typed_ok) {
                             if (strcmp(rhs, "true") == 0 || strcmp(rhs, "false") == 0) {
                                 vkind = Z3_TY_BOOL;
                                 vbits = 1;
-                            } else if (expr_uses_real(rhs, binds, bind_count)) {
+                            } else if (expr_uses_fp(rhs, env, env_count)) {
                                 vkind = Z3_TY_REAL;
                                 vbits = 64;
                             }
                         }
-                        char probe_smt[512];
+                        char probe_smt[768];
                         bool arr_real = false;
-                        if (arr_count < 32 && strchr(rhs, '{') && parse_array_lit_sum_smt(rhs, binds, bind_count, &arr_real, probe_smt, sizeof(probe_smt))) {
+                        if (arr_count < 32 && strchr(rhs, '{') && parse_array_lit_sum_real(rhs, &arr_real, probe_smt, sizeof(probe_smt))) {
                             snprintf(arrs[arr_count].name, sizeof(arrs[0].name), "%s", name);
-                            snprintf(arrs[arr_count].sum_smt, sizeof(arrs[0].sum_smt), "%s", probe_smt);
+                            snprintf(arrs[arr_count].sum_real_smt, sizeof(arrs[0].sum_real_smt), "%s", probe_smt);
                             arrs[arr_count].is_real = arr_real;
                             arr_count++;
-                        } else if (try_bind_native_lib_expr(name, rhs, arrs, arr_count, binds, &bind_count)) {
-                        } else if (expr_to_smt2_typed(rhs, binds, bind_count, vkind == Z3_TY_REAL, probe_smt, sizeof(probe_smt))) {
-                            upsert_z3_binding(binds, &bind_count, name, rhs, vkind, vbits);
+                        } else if (try_bind_native_lib_ssa(name, rhs, arrs, arr_count, env, &env_count, defs, &def_count)) {
+                        } else if (expr_to_smt2_env(rhs, env, env_count, vkind == Z3_TY_REAL, probe_smt, sizeof(probe_smt))) {
+                            if (arith_count < 128 && (vkind == Z3_TY_INT || vkind == Z3_TY_UINT) &&
+                                (strchr(rhs, '+') || strchr(rhs, '-') || strchr(rhs, '*') || strchr(rhs, '/') || strchr(rhs, '%') || strstr(rhs, "<<") || strstr(rhs, "@div"))) {
+                                int ai = arith_count++;
+                                snprintf(arith_checks[ai].name, sizeof(arith_checks[0].name), "%s", name);
+                                snprintf(arith_checks[ai].raw_rhs, sizeof(arith_checks[0].raw_rhs), "%s", rhs);
+                                arith_checks[ai].kind = vkind;
+                                arith_checks[ai].bits = vbits;
+                                arith_checks[ai].def_limit = def_count;
+                                arith_checks[ai].env_count = env_count;
+                                memcpy(arith_checks[ai].env, env, (size_t)env_count * sizeof(Z3VarSlot));
+                            }
+                            record_ssa_var(env, &env_count, defs, &def_count, name, probe_smt, true, vkind, vbits, false);
+                        } else {
+                            record_ssa_var(env, &env_count, defs, &def_count, name, NULL, false, vkind, vbits, true);
                         }
                     }
                 }
             }
-        } else if (contract_count < 128) {
+        } else if (isalpha((unsigned char)trim[0]) || trim[0] == '_') {
             int ckind = 0;
-            char *open_p = NULL;
-            if (strncmp(trim, "requires", 8) == 0 && !is_ident_char((unsigned char)trim[8])) {
-                ckind = 1;
-                open_p = strchr(trim + 8, '(');
-            } else if (strncmp(trim, "ensures", 7) == 0 && !is_ident_char((unsigned char)trim[7])) {
-                ckind = 2;
-                open_p = strchr(trim + 7, '(');
-            } else if (strncmp(trim, "invariant", 9) == 0 && !is_ident_char((unsigned char)trim[9])) {
-                ckind = 3;
-                open_p = strchr(trim + 9, '(');
-            }
-            if (ckind != 0 && open_p) {
-                char *close_p = find_matching_paren(open_p);
-                if (close_p) {
-                    size_t elen = (size_t)(close_p - (open_p + 1));
-                    if (elen > 0 && elen < sizeof(contracts[0].expr)) {
-                        contracts[contract_count].kind = ckind;
-                        memcpy(contracts[contract_count].expr, open_p + 1, elen);
-                        contracts[contract_count].expr[elen] = '\0';
-                        contract_count++;
+            const char *kw_end = NULL;
+            if (strncmp(trim, "requires", 8) == 0 && !is_ident_char((unsigned char)trim[8])) { ckind = 1; kw_end = trim + 8; }
+            else if (strncmp(trim, "ensures", 7) == 0 && !is_ident_char((unsigned char)trim[7])) { ckind = 2; kw_end = trim + 7; }
+            else if (strncmp(trim, "invariant", 9) == 0 && !is_ident_char((unsigned char)trim[9])) { ckind = 3; kw_end = trim + 9; }
+
+            if (ckind != 0 && contract_count < 128) {
+                const char *open_src = strchr(cur + (size_t)(kw_end - line), '(');
+                if (open_src) {
+                    int depth = 0;
+                    const char *scan = open_src;
+                    const char *close_src = NULL;
+                    while (*scan != '\0') {
+                        if (*scan == '(') depth++;
+                        else if (*scan == ')') {
+                            depth--;
+                            if (depth == 0) { close_src = scan; break; }
+                        }
+                        scan++;
+                    }
+                    if (close_src && close_src > open_src + 1) {
+                        size_t elen = (size_t)(close_src - (open_src + 1));
+                        if (elen < sizeof(contracts[0].expr)) {
+                            int ci = contract_count++;
+                            contracts[ci].kind = ckind;
+                            size_t out_i = 0;
+                            for (size_t k = 0; k < elen; k++) {
+                                char c = open_src[1 + k];
+                                contracts[ci].expr[out_i++] = (c == '\n' || c == '\r') ? ' ' : c;
+                            }
+                            contracts[ci].expr[out_i] = '\0';
+                            contracts[ci].def_limit = def_count;
+                            contracts[ci].env_count = env_count;
+                            memcpy(contracts[ci].env, env, (size_t)env_count * sizeof(Z3VarSlot));
+                            if (nl && close_src > nl) {
+                                const char *after_nl = strchr(close_src, '\n');
+                                nl = after_nl;
+                            }
+                        }
+                    }
+                }
+            } else {
+                char lhs_name[64];
+                size_t li = 0;
+                char *p = trim;
+                while (is_ident_char((unsigned char)*p) && li + 1 < sizeof(lhs_name)) lhs_name[li++] = *p++;
+                lhs_name[li] = '\0';
+                while (*p == ' ' || *p == '\t') p++;
+                int assign_op = 0;
+                if (*p == '=' && p[1] != '=') { assign_op = 1; p += 1; }
+                else if (p[0] == '+' && p[1] == '=') { assign_op = 2; p += 2; }
+                else if (p[0] == '-' && p[1] == '=') { assign_op = 3; p += 2; }
+                else if (p[0] == '*' && p[1] == '=') { assign_op = 4; p += 2; }
+                if (assign_op != 0 && li > 0) {
+                    const Z3VarSlot *existing = smt_find_var(env, env_count, lhs_name);
+                    if (existing) {
+                        char *semi = strchr(p, ';');
+                        if (semi) {
+                            *semi = '\0';
+                            while (*p == ' ' || *p == '\t') p++;
+                            char full_rhs[512];
+                            if (assign_op == 1) snprintf(full_rhs, sizeof(full_rhs), "%s", p);
+                            else if (assign_op == 2) snprintf(full_rhs, sizeof(full_rhs), "(%s) + (%s)", lhs_name, p);
+                            else if (assign_op == 3) snprintf(full_rhs, sizeof(full_rhs), "(%s) - (%s)", lhs_name, p);
+                            else snprintf(full_rhs, sizeof(full_rhs), "(%s) * (%s)", lhs_name, p);
+
+                            Z3ValKind vk = existing->kind;
+                            int vb = existing->bits;
+                            char new_smt[768];
+                            if (block_depth <= 1 && !existing->opaque &&
+                                expr_to_smt2_env(full_rhs, env, env_count, vk == Z3_TY_REAL, new_smt, sizeof(new_smt))) {
+                                record_ssa_var(env, &env_count, defs, &def_count, lhs_name, new_smt, true, vk, vb, false);
+                            } else {
+                                record_ssa_var(env, &env_count, defs, &def_count, lhs_name, NULL, false, vk, vb, true);
+                            }
+                        }
                     }
                 }
             }
+        }
+
+        for (size_t bi = 0; line[bi] != '\0'; bi++) {
+            if (line[bi] == '{') block_depth++;
+            else if (line[bi] == '}' && block_depth > 0) block_depth--;
         }
         if (!nl) break;
         cur = nl + 1;
     }
 
-    if (contract_count == 0 && bind_count == 0 && lib_ob_count == 0) return 0;
+    if (contract_count == 0 && def_count == 0 && lib_ob_count == 0) return 0;
 
     char z3_bin[MAX_PATH_LEN];
     if (!find_trusted_tool("z3", z3_bin, sizeof(z3_bin))) {
@@ -1027,14 +1236,18 @@ int z3_verify_contracts_in_source(const char *stage_dir, const char *src_buf, bo
     snprintf(out_path, sizeof(out_path), "%s/z3_out.txt", stage_dir);
 
     for (int ci = 0; ci < contract_count; ci++) {
-        bool rmode = expr_uses_real(contracts[ci].expr, binds, bind_count);
-        char target_smt[512];
-        if (!expr_to_smt2_typed(contracts[ci].expr, binds, bind_count, rmode, target_smt, sizeof(target_smt))) {
+        bool fpm = expr_uses_fp(contracts[ci].expr, contracts[ci].env, contracts[ci].env_count);
+        char target_smt[768];
+        if (!expr_to_smt2_env(contracts[ci].expr, contracts[ci].env, contracts[ci].env_count, fpm, target_smt, sizeof(target_smt))) {
+            if (strict_require_z3 && !relaxed) {
+                fprintf(stderr, "\n  " C_RED "✖" C_RESET " " C_BOLD "Z3 SMT Solver:" C_RESET " cannot verify contract (%s) statically\n", contracts[ci].expr);
+                exit(1);
+            }
             (*skipped_out)++;
             continue;
         }
         FILE *sf = open_secure_write(smt_path);
-        emit_smt_preamble(sf, binds, bind_count, contracts, ci);
+        emit_ssa_preamble(sf, defs, contracts[ci].def_limit, contracts, ci);
         if (contracts[ci].kind == 1) {
             fprintf(sf, "(assert %s)\n(check-sat)\n", target_smt);
         } else {
@@ -1057,13 +1270,9 @@ int z3_verify_contracts_in_source(const char *stage_dir, const char *src_buf, bo
                 fprintf(stderr, "\n  " C_RED "✖" C_RESET " " C_BOLD "Z3 SMT Solver:" C_RESET " unsatisfiable requires(%s)\n", contracts[ci].expr);
                 exit(1);
             }
-            if (strcmp(verdict, "sat") == 0) {
-                (*proved_out)++;
-            } else if (!relaxed) {
+            if (strcmp(verdict, "sat") != 0 && !relaxed) {
                 fprintf(stderr, "\n  " C_RED "✖" C_RESET " " C_BOLD "Z3 SMT Solver:" C_RESET " inconclusive (%s) on requires(%s)\n", verdict, contracts[ci].expr);
                 exit(1);
-            } else {
-                (*skipped_out)++;
             }
         } else {
             if (strcmp(verdict, "unsat") == 0) {
@@ -1082,12 +1291,12 @@ int z3_verify_contracts_in_source(const char *stage_dir, const char *src_buf, bo
     }
 
     for (int oi = 0; oi < lib_ob_count; oi++) {
-        char ob_smt[512];
-        if (!expr_to_smt2_typed(lib_obs[oi].expr, binds, bind_count, lib_obs[oi].is_real, ob_smt, sizeof(ob_smt))) {
+        char ob_smt[768];
+        if (!expr_to_smt2_env(lib_obs[oi].expr, lib_obs[oi].env, lib_obs[oi].env_count, lib_obs[oi].is_real, ob_smt, sizeof(ob_smt))) {
             continue;
         }
         FILE *sf = open_secure_write(smt_path);
-        emit_smt_preamble(sf, binds, bind_count, contracts, contract_count);
+        emit_ssa_preamble(sf, defs, lib_obs[oi].def_limit, contracts, contract_count);
         fprintf(sf, "(assert (not %s))\n(check-sat)\n", ob_smt);
         fclose(sf);
         char verdict[64];
@@ -1105,18 +1314,15 @@ int z3_verify_contracts_in_source(const char *stage_dir, const char *src_buf, bo
         }
     }
 
-    for (int bi = 0; bi < bind_count; bi++) {
-        if (!binds[bi].has_init || strncmp(binds[bi].init_expr, "__SMT__", 7) == 0) continue;
-        const char *ie = binds[bi].init_expr;
-        bool rmode = (binds[bi].kind == Z3_TY_REAL);
-        char init_smt[512];
-        if (!expr_to_smt2_typed(ie, binds, bi, rmode, init_smt, sizeof(init_smt))) continue;
+    for (int ai = 0; ai < arith_count; ai++) {
+        const char *ie = arith_checks[ai].raw_rhs;
+        char init_smt[768];
+        if (!expr_to_smt2_env(ie, arith_checks[ai].env, arith_checks[ai].env_count, false, init_smt, sizeof(init_smt))) continue;
 
-        if ((binds[bi].kind == Z3_TY_INT || binds[bi].kind == Z3_TY_UINT) &&
-            (strchr(ie, '+') || strchr(ie, '-') || strchr(ie, '*') || strstr(ie, "<<"))) {
+        if (strchr(ie, '+') || strchr(ie, '-') || strchr(ie, '*') || strstr(ie, "<<") || strstr(ie, "@div")) {
             FILE *sf = open_secure_write(smt_path);
-            emit_smt_preamble(sf, binds, bi, contracts, contract_count);
-            emit_overflow_negation_smt(sf, init_smt, binds[bi].kind, binds[bi].bits);
+            emit_ssa_preamble(sf, defs, arith_checks[ai].def_limit, contracts, contract_count);
+            emit_overflow_negation_smt(sf, init_smt, arith_checks[ai].kind, arith_checks[ai].bits);
             fprintf(sf, "(check-sat)\n");
             fclose(sf);
             char verdict[64];
@@ -1125,36 +1331,52 @@ int z3_verify_contracts_in_source(const char *stage_dir, const char *src_buf, bo
                     (*proved_out)++;
                 } else if (strcmp(verdict, "sat") == 0) {
                     fprintf(stderr, "\n  " C_RED "✖" C_RESET " " C_BOLD "Z3 SMT Solver (overflow):" C_RESET " '%s = %s' violates %d-bit %s bounds!\n",
-                            binds[bi].name, ie, binds[bi].bits, binds[bi].kind == Z3_TY_UINT ? "unsigned" : "signed");
+                            arith_checks[ai].name, ie, arith_checks[ai].bits, arith_checks[ai].kind == Z3_TY_UINT ? "unsigned" : "signed");
                     dump_z3_counterexample(z3_bin, smt_path, out_path);
                     exit(1);
                 } else if (!relaxed) {
-                    fprintf(stderr, "\n  " C_RED "✖" C_RESET " " C_BOLD "Z3 SMT Solver (overflow unproved):" C_RESET " solver returned '%s' for '%s'\n", verdict, binds[bi].name);
+                    fprintf(stderr, "\n  " C_RED "✖" C_RESET " " C_BOLD "Z3 SMT Solver (overflow unproved):" C_RESET " solver returned '%s' for '%s'\n", verdict, arith_checks[ai].name);
                     exit(1);
                 }
             }
         }
 
         const char *divp = strpbrk(ie, "/%");
+        char div_rhs[256] = {0};
         if (divp) {
             const char *rhs = divp + 1;
             while (*rhs == ' ' || *rhs == '\t') rhs++;
-            char rhs_smt[256];
-            if (expr_to_smt2_typed(rhs, binds, bi, rmode, rhs_smt, sizeof(rhs_smt))) {
+            snprintf(div_rhs, sizeof(div_rhs), "%s", rhs);
+        } else if (strstr(ie, "@divTrunc(") || strstr(ie, "@divFloor(") || strstr(ie, "@divExact(") || strstr(ie, "@rem(") || strstr(ie, "@mod(")) {
+            const char *open_p = strchr(ie, '(');
+            char *close_p = open_p ? find_matching_paren((char *)(uintptr_t)open_p) : NULL;
+            if (open_p && close_p) {
+                char args[256];
+                size_t alen = (size_t)(close_p - (open_p + 1));
+                if (alen < sizeof(args)) {
+                    memcpy(args, open_p + 1, alen);
+                    args[alen] = '\0';
+                    extract_nth_arg(args, 1, div_rhs, sizeof(div_rhs));
+                }
+            }
+        }
+        if (div_rhs[0] != '\0') {
+            char rhs_smt[512];
+            if (expr_to_smt2_env(div_rhs, arith_checks[ai].env, arith_checks[ai].env_count, false, rhs_smt, sizeof(rhs_smt))) {
                 FILE *sf = open_secure_write(smt_path);
-                emit_smt_preamble(sf, binds, bi, contracts, contract_count);
-                fprintf(sf, "(assert (= %s %s))\n(check-sat)\n", rhs_smt, rmode ? "0.0" : "0");
+                emit_ssa_preamble(sf, defs, arith_checks[ai].def_limit, contracts, contract_count);
+                fprintf(sf, "(assert (= %s 0))\n(check-sat)\n", rhs_smt);
                 fclose(sf);
                 char verdict[64];
                 if (run_z3_smt_file(z3_bin, smt_path, out_path, verdict, sizeof(verdict)) == 0) {
                     if (strcmp(verdict, "unsat") == 0) {
                         (*proved_out)++;
                     } else if (strcmp(verdict, "sat") == 0) {
-                        fprintf(stderr, "\n  " C_RED "✖" C_RESET " " C_BOLD "Z3 SMT Solver (division by zero):" C_RESET " divisor '%s' in '%s' can be 0!\n", rhs, binds[bi].name);
+                        fprintf(stderr, "\n  " C_RED "✖" C_RESET " " C_BOLD "Z3 SMT Solver (division by zero):" C_RESET " divisor '%s' in '%s' can be 0!\n", div_rhs, arith_checks[ai].name);
                         dump_z3_counterexample(z3_bin, smt_path, out_path);
                         exit(1);
                     } else if (!relaxed) {
-                        fprintf(stderr, "\n  " C_RED "✖" C_RESET " " C_BOLD "Z3 SMT Solver (division unproved):" C_RESET " solver returned '%s' for '%s'\n", verdict, binds[bi].name);
+                        fprintf(stderr, "\n  " C_RED "✖" C_RESET " " C_BOLD "Z3 SMT Solver (division unproved):" C_RESET " solver returned '%s' for '%s'\n", verdict, arith_checks[ai].name);
                         exit(1);
                     }
                 }

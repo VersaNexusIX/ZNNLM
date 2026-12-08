@@ -155,7 +155,7 @@ arch:
 	@printf "  PLATFORM_SRCS : $(PLATFORM_SRCS)\n"
 	@printf "  CORE_MODULES  : $(words $(CORE_SRCS)) modular containers\n"
 
-AUTO_DEPS ?= 1
+AUTO_DEPS ?= 0
 NPROC := $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)
 
 install-z3-source:
