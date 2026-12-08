@@ -34,7 +34,7 @@
     "lib/std/znnlm.zig": "6637144637b1c1d48a491399e38df126bc370ec87b03469721dcb73909ff750a",
     "lib/std/znnlm_gfx.zig": "88060e9f04ddcdf5edad9c6adece7a93a9a8e38cc090f1bc292494c14d99745d",
     "lib/std/znnlm_gpu.zig": "c84feae2c8f6914897834e5d12477a0e7623e7ead12d0635372de5f815d207e6",
-    "lib/std/znnlm_math.zig": "ce4115ba60e0379cf5d58030b8fb877fbc6ff9325feff600eec7cc11cd53276b",
+    "lib/std/znnlm_math.zig": "92b96dfaebca2f8fb0b1a6d20ac7785c0f0483bf675cb8d166e17dd048237c92",
     "lib/std/znnlm_sys.zig": "e2e18179825ec5e56777d3288fe3a75269552a138133fab0ea30454ecfbeb232",
     "nim_core/build_all.sh": "710bc49fce9cb81395f264e9b6e2227b3c22858bf7b1236735942c5314984540",
     "nim_core/koch.nim": "fd85c8d75550cc651354d0bb003cf887667d86a0145d936c4f73ed47280b0911",

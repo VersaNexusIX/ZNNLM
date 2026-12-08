@@ -841,7 +841,7 @@ test "Rational, Curve25519 modular arithmetic, and RLE safety" {
         }
     }.f;
     try std.testing.expectError(error.NonFiniteInput, newtonRootF128Checked(no_root, std.math.nan(f128), 8));
-    try std.testing.expectError(error.InvalidDomain, newtonRootF128Checked(no_root, 1.0, 8));
+    try std.testing.expectError(error.InvalidDomain, newtonRootF128Checked(no_root, 2.0, 8));
     try std.testing.expectError(error.NonFiniteInput, Dual128.divChecked(.{ .val = 1.0, .der = std.math.nan(f128) }, Dual128.constant(2.0)));
     try std.testing.expectError(error.DivisionByZero, Dual128.divChecked(Dual128.constant(1.0), Dual128.constant(1e-3000)));
     try std.testing.expectError(error.NonFiniteInput, Dual128.sqrtChecked(.{ .val = 4.0, .der = std.math.nan(f128) }));
