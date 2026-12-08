@@ -10,7 +10,7 @@ const
   ZnnlmOwnerBorrowed* = 3'u32
 
 type
-  ZnnlmAbiSlice*[T] {.exportc, bycopy.} = object
+  ZnnlmAbiSlice*[T] {.bycopy.} = object
     address*: uint
     length*: uint
     elemSize*: uint
@@ -21,7 +21,7 @@ type
     epoch*: uint64
     mac*: array[32, uint8]
 
-  ZnnlmCallResult*[T] {.exportc, bycopy.} = object
+  ZnnlmCallResult*[T] {.bycopy.} = object
     ok*: bool
     errCode*: uint32
     canary*: uint32

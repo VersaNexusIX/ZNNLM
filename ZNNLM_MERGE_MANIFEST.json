@@ -38,7 +38,7 @@
     "lib/std/znnlm_sys.zig": "e2e18179825ec5e56777d3288fe3a75269552a138133fab0ea30454ecfbeb232",
     "nim_core/build_all.sh": "710bc49fce9cb81395f264e9b6e2227b3c22858bf7b1236735942c5314984540",
     "nim_core/koch.nim": "fd85c8d75550cc651354d0bb003cf887667d86a0145d936c4f73ed47280b0911",
-    "nim_core/znnlm_nim_bridge.nim": "a6f8448154e5db4475811c6b88a5194d0e5f68d43c4955394b2a29439c3d0cf9",
+    "nim_core/znnlm_nim_bridge.nim": "15a966d59dfd7d863e23cfd2d35aad91e178ffc120ee4a9e72dc0a297d0f0cde",
     "src/driver/znnlm_drv_cli.c": "3b06120edb4af7c2364445ac57c289593d483768a0e7e79e2b7d88a9e9d36691",
     "src/driver/znnlm_drv_compile.c": "a5aa446794702a02763cea96f0c64025fb78c904f28cb738f3151cddb051310c",
     "src/driver/znnlm_drv_core.h": "ef49951a87884c15846c6623d8d254fa31e0694bbe68cfdaeae810b671d73504",
