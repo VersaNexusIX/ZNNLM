@@ -543,7 +543,7 @@ const blocked_env_vars = [_][:0]const u8{
 };
 
 fn hasBlockedEnvVar() bool {
-    for (blocked_env_vars) |name| {
+    inline for (blocked_env_vars) |name| {
         if (std.process.hasEnvVarConstant(name)) return true;
     }
     return false;

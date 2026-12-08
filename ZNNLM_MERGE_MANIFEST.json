@@ -53,7 +53,7 @@
     "src/driver/znnlm_drv_secscan.c": "2333e0e31f27d231e50aee1db53ae2a4ddc9cbff21cc291ed3f24c95038d1c3c",
     "src/driver/znnlm_drv_win32.c": "fc8828de2cef1f39f6bae02ea646e8100b076c902ccb8936c6af0af2e1074cc0",
     "src/main.zig": "6fa7fb5fd5150f1d405616a636750a2e8042a24c53007886e7cbd58b9cd57d75",
-    "src/znnlm.zig": "dd349d541c4fc527713ab5a6440fde7e3ed0a946f3ea6f28d80f1173a225df5d",
+    "src/znnlm.zig": "a5773324ee787214759017516fe5a4e9d5022a78a6de2dba2cf08ffdc369a698",
     "src/znnlm_driver.c": "29d9fb942aa3d9eaff507ab8ded39242c1fc6c3b4b197d2da3ab241cc40871a2",
     "src/driver/znnlm_drv_z3.c": "ed79f43d82559d7fab44582ae32d67b0f3507e4f3013583e3207b79aa73fc0b1",
     "src/driver/znnlm_drv_codegen_c.c": "79cdbf6f9695e6e7fca42bca2a1e192e923fc65ac8fc4e582a0517d202996241",
