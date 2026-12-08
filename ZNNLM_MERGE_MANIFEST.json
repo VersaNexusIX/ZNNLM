@@ -31,7 +31,7 @@
     "examples/render_and_extreme_math.zn": "c9da35461a5202bb471ef852767f80ec3414a2f01224aa829fba16c3ad5650e9",
     "examples/zig_math.zig": "d09fbea904a111b32c20273cee4c192a5b607feb892a84f6d87c9053fbaeb49f",
     "lib/std/std.zig": "9fac6e5ad5ebf5ec92e7af6cc9e58229c0c51b42f4e8bd4f62e9eb9034855830",
-    "lib/std/znnlm.zig": "efa99fd62038296a79fabb9ec7d93dd005a08c1e03f255a33a1793431868acfb",
+    "lib/std/znnlm.zig": "6637144637b1c1d48a491399e38df126bc370ec87b03469721dcb73909ff750a",
     "lib/std/znnlm_gfx.zig": "88060e9f04ddcdf5edad9c6adece7a93a9a8e38cc090f1bc292494c14d99745d",
     "lib/std/znnlm_gpu.zig": "c84feae2c8f6914897834e5d12477a0e7623e7ead12d0635372de5f815d207e6",
     "lib/std/znnlm_math.zig": "ce4115ba60e0379cf5d58030b8fb877fbc6ff9325feff600eec7cc11cd53276b",

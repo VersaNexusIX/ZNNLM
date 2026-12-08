@@ -108,7 +108,8 @@ pub fn activeEpochCount() usize {
 
 fn registerBufferEpoch() GuardError!struct { slot: usize, epoch: u64 } {
     const gen = next_buffer_epoch.fetchAdd(1, .acq_rel);
-    if (gen == 0 or (gen >> (64 - EPOCH_SLOT_BITS)) != 0) return error.OutOfBounds;
+    const gen_shift: u6 = @intCast(64 - @as(u32, EPOCH_SLOT_BITS));
+    if (gen == 0 or (gen >> gen_shift) != 0) return error.OutOfBounds;
     const start: usize = @intCast(gen % MAX_ACTIVE_EPOCHS);
     for (0..MAX_ACTIVE_EPOCHS) |off| {
         const i = (start + off) % MAX_ACTIVE_EPOCHS;
@@ -448,8 +449,8 @@ fn fnvMix32(h: u32, v: u32) u32 {
 }
 
 fn abiTypeKind(comptime T: type) u32 {
-    comptime {
-        if (!isSafePodType(T)) return 0;
+    const res = comptime blk: {
+        if (!isSafePodType(T)) break :blk @as(u32, 0);
         var h: u32 = 0x811c9dc5;
         switch (@typeInfo(T)) {
             .bool => h = fnvMix32(h, 1),
@@ -478,10 +479,11 @@ fn abiTypeKind(comptime T: type) u32 {
                     h = fnvMix32(h, abiTypeKind(f.type));
                 }
             },
-            else => return 0,
+            else => break :blk @as(u32, 0),
         }
-        return if (h == 0) 1 else h;
-    }
+        break :blk if (h == 0) @as(u32, 1) else h;
+    };
+    return res;
 }
 
 fn computeSliceMac(addr: usize, len: usize, elem_size: usize, elem_align: u32, type_kind: u32, owner: u32, epoch: u64) [32]u8 {
