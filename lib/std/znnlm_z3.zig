@@ -7,8 +7,9 @@ pub const Status = enum {
     solver_error,
 };
 
-pub fn checkSmt2(allocator: std.mem.Allocator, smt2_script: []const u8) !Status {
-    var child = std.process.Child.init(&[_][]const u8{ "z3", "-in", "-smt2", "-T:5" }, allocator);
+pub fn checkSmt2(smt2_script: []const u8) !Status {
+    const alloc = std.heap.page_allocator;
+    var child = std.process.Child.init(&[_][]const u8{ "z3", "-in", "-smt2", "-T:5" }, alloc);
     child.stdin_behavior = .Pipe;
     child.stdout_behavior = .Pipe;
     child.stderr_behavior = .Ignore;
@@ -38,12 +39,13 @@ pub fn checkSmt2(allocator: std.mem.Allocator, smt2_script: []const u8) !Status 
     return .solver_error;
 }
 
-pub fn prove(allocator: std.mem.Allocator, decls: []const u8, assumption: []const u8, goal: []const u8) !bool {
+pub fn prove(decls: []const u8, assumption: []const u8, goal: []const u8) !bool {
+    const alloc = std.heap.page_allocator;
     const script = try std.fmt.allocPrint(
-        allocator,
+        alloc,
         "(set-logic ALL)\n{s}\n(assert {s})\n(assert (not {s}))\n(check-sat)\n",
         .{ decls, assumption, goal },
     );
-    defer allocator.free(script);
-    return (try checkSmt2(allocator, script)) == .unsat;
+    defer alloc.free(script);
+    return (try checkSmt2(script)) == .unsat;
 }

@@ -18,12 +18,7 @@ Reference for `lib/std/znnlm_z3.zig`: programmatic SMT-LIB2 satisfiability check
 use z3
 
 fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
-
     const status = try z3.checkSmt2(
-        allocator,
         "(set-logic QF_LIA)(declare-const a Int)(assert (> a 10))(assert (< a 20))(check-sat)",
     );
     print("status={s}\n", .{@tagName(status)});

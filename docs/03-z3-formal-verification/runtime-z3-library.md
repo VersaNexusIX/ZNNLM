@@ -13,12 +13,7 @@ Call Z3 directly from running ZNNLM programs using the native `use z3` standard 
 use z3
 
 fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
-
     const proved = try z3.prove(
-        allocator,
         "(declare-const x Int)(declare-const y Int)",
         "(and (> x 0) (> y 0))",
         "(> (+ x y) 1)",
@@ -31,8 +26,8 @@ fn main() !void {
 ## Public API (`lib/std/znnlm_z3.zig`)
 
 - `z3.Status`: `enum { sat, unsat, unknown, solver_error }`
-- `z3.checkSmt2(allocator, smt2_script) !Status`: Pipes an SMT-LIB2 script to `z3 -in -smt2 -T:5` and parses the verdict safely.
-- `z3.prove(allocator, decls, assumption, goal) !bool`: Returns `true` if and only if `(assert (not goal))` is `unsat` under `assumption`.
+- `z3.checkSmt2(smt2_script) !Status`: Pipes an SMT-LIB2 script to `z3 -in -smt2 -T:5` and parses the verdict safely.
+- `z3.prove(decls, assumption, goal) !bool`: Returns `true` if and only if `(assert (not goal))` is `unsat` under `assumption`.
 
 ## Further Reading
 

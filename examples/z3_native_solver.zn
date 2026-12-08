@@ -1,12 +1,7 @@
 use z3
 
 fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
-
     const proved = try z3.prove(
-        allocator,
         "(declare-const x Int)(declare-const y Int)",
         "(and (> x 0) (> y 0))",
         "(> (+ x y) 1)",

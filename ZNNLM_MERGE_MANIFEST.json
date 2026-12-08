@@ -59,8 +59,8 @@
     "src/driver/znnlm_drv_codegen_c.c": "79cdbf6f9695e6e7fca42bca2a1e192e923fc65ac8fc4e582a0517d202996241",
     "examples/z3_formal_proof.zn": "deee0671587a313d91fd79dc01a17fb878e157a8d8539852c931c802445eda0e",
     "examples/z3_strict_suite.zn": "585a4feb0315255f23a54a7a13aa5d3df6ee49c6766d0ee77658e2154f9e5be1",
-    "lib/std/znnlm_z3.zig": "343152724f9926478b3da5118d5ff08ee93686c9efe8f8b8064daa2e6a748ec1",
-    "examples/z3_native_solver.zn": "c689c0921d8b48aece3e4fa24d657948824c23d625ab7efa3dd8a1f5768538ef",
+    "lib/std/znnlm_z3.zig": "e56c268655ccb35d908404f58e725ea77dc550f38fb45dd144ab282e45b15fe3",
+    "examples/z3_native_solver.zn": "643fdc369fb1350431414027b39fd689c69a3fb7642334b040e0862da75082fb",
     "examples/README.md": "02aa6d6203e520968b3e9d3cd4d274ae00a715c0409e5b63935c3440f924b224"
   },
   "repository": "https://github.com/VersaNexusIX/ZNNLM",
