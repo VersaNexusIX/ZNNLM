@@ -800,7 +800,7 @@ void compile_znnlm(const char *input_path, const char *output_bin, bool run_afte
         return;
     }
 
-    int ui_total = (!tool_exists("zig") && nim_count == 0 && zig_count == 0) ? 3 : 4;
+    int ui_total = check_only ? (nim_count > 0 ? 4 : 3) : ((!tool_exists("zig") && nim_count == 0 && zig_count == 0) ? 3 : 4);
     printf("  " C_LIME "●" C_RESET " " C_BOLD "[1/%d]" C_RESET " %-38s " C_DIM "%4lld ms" C_RESET "\n",
            ui_total, "Parser", now_ms() - s1_t0);
 
@@ -861,7 +861,7 @@ void compile_znnlm(const char *input_path, const char *output_bin, bool run_afte
         int wl = snprintf(check_log, sizeof(check_log), "%s/check.log", stage_dir);
         if (wl <= 0 || (size_t)wl >= sizeof(check_log)) die("Check log path overflow");
         char *ast_argv[] = {zig_bin, "ast-check", gen_zig, NULL};
-        if (run_stage_animated(2, 2, "Zig Check", check_log, ast_argv) != 0) {
+        if (run_stage_animated(3, ui_total, "Zig Check", check_log, ast_argv) != 0) {
             die("Static verification failed");
         }
         if (nim_count > 0) {
@@ -873,7 +873,7 @@ void compile_znnlm(const char *input_path, const char *output_bin, bool run_afte
                     "--skipParentCfg", "--skipProjCfg", "--noNimblePath",
                     "--hints:off", nim_imports[i].path, NULL
                 };
-                if (run_stage_animated(2, 2, "Nim Check", check_log, nim_chk_argv) != 0) {
+                if (run_stage_animated(4, ui_total, "Nim Check", check_log, nim_chk_argv) != 0) {
                     die("Nim static verification failed");
                 }
             }

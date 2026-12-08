@@ -727,6 +727,26 @@ static void collect_native_lib_obligations(const char *trim, Z3LibObligation *ob
     }
 }
 
+static void upsert_z3_binding(Z3Binding *binds, int *bind_count, const char *name, const char *init_expr, Z3ValKind kind, int bits) {
+    for (int i = 0; i < *bind_count; i++) {
+        if (strcmp(binds[i].name, name) == 0) {
+            snprintf(binds[i].init_expr, sizeof(binds[0].init_expr), "%s", init_expr);
+            binds[i].has_init = true;
+            binds[i].kind = kind;
+            binds[i].bits = bits;
+            return;
+        }
+    }
+    if (*bind_count < 128) {
+        snprintf(binds[*bind_count].name, sizeof(binds[0].name), "%s", name);
+        snprintf(binds[*bind_count].init_expr, sizeof(binds[0].init_expr), "%s", init_expr);
+        binds[*bind_count].has_init = true;
+        binds[*bind_count].kind = kind;
+        binds[*bind_count].bits = bits;
+        (*bind_count)++;
+    }
+}
+
 static bool try_bind_native_lib_expr(const char *name, const char *rhs, const Z3ArrayLit *arrs, int arr_count, Z3Binding *binds, int *bind_count) {
     if (*bind_count >= 128) return false;
     const char *p = NULL;
@@ -745,12 +765,9 @@ static bool try_bind_native_lib_expr(const char *name, const char *rhs, const Z3
                 if (ae) *ae = '\0';
                 for (int ai = 0; ai < arr_count; ai++) {
                     if (strcmp(arrs[ai].name, an) == 0) {
-                        snprintf(binds[*bind_count].name, sizeof(binds[0].name), "%s", name);
-                        snprintf(binds[*bind_count].init_expr, sizeof(binds[0].init_expr), "__SMT__%s", arrs[ai].sum_smt);
-                        binds[*bind_count].has_init = true;
-                        binds[*bind_count].kind = Z3_TY_REAL;
-                        binds[*bind_count].bits = 64;
-                        (*bind_count)++;
+                        char tmp_smt[640];
+                        snprintf(tmp_smt, sizeof(tmp_smt), "__SMT__%s", arrs[ai].sum_smt);
+                        upsert_z3_binding(binds, bind_count, name, tmp_smt, Z3_TY_REAL, 64);
                         return true;
                     }
                 }
@@ -768,12 +785,9 @@ static bool try_bind_native_lib_expr(const char *name, const char *rhs, const Z3
                 arg[alen] = '\0';
                 char esmt[256];
                 if (expr_to_smt2_typed(arg, binds, *bind_count, true, esmt, sizeof(esmt))) {
-                    snprintf(binds[*bind_count].name, sizeof(binds[0].name), "%s", name);
-                    snprintf(binds[*bind_count].init_expr, sizeof(binds[0].init_expr), "__SMT__%s", esmt);
-                    binds[*bind_count].has_init = true;
-                    binds[*bind_count].kind = Z3_TY_REAL;
-                    binds[*bind_count].bits = 64;
-                    (*bind_count)++;
+                    char tmp_smt[640];
+                    snprintf(tmp_smt, sizeof(tmp_smt), "__SMT__%s", esmt);
+                    upsert_z3_binding(binds, bind_count, name, tmp_smt, Z3_TY_REAL, 64);
                     return true;
                 }
             }
@@ -791,12 +805,9 @@ static bool try_bind_native_lib_expr(const char *name, const char *rhs, const Z3
                 if (extract_nth_arg(args, 0, a1, sizeof(a1)) && extract_nth_arg(args, 1, a2, sizeof(a2)) &&
                     expr_to_smt2_typed(a1, binds, *bind_count, true, s1, sizeof(s1)) &&
                     expr_to_smt2_typed(a2, binds, *bind_count, true, s2, sizeof(s2))) {
-                    snprintf(binds[*bind_count].name, sizeof(binds[0].name), "%s", name);
-                    snprintf(binds[*bind_count].init_expr, sizeof(binds[0].init_expr), "__SMT__(/ %s %s)", s1, s2);
-                    binds[*bind_count].has_init = true;
-                    binds[*bind_count].kind = Z3_TY_REAL;
-                    binds[*bind_count].bits = 64;
-                    (*bind_count)++;
+                    char tmp_smt[640];
+                    snprintf(tmp_smt, sizeof(tmp_smt), "__SMT__(/ %s %s)", s1, s2);
+                    upsert_z3_binding(binds, bind_count, name, tmp_smt, Z3_TY_REAL, 64);
                     return true;
                 }
             }
@@ -964,12 +975,7 @@ int z3_verify_contracts_in_source(const char *stage_dir, const char *src_buf, bo
                             arr_count++;
                         } else if (try_bind_native_lib_expr(name, rhs, arrs, arr_count, binds, &bind_count)) {
                         } else if (expr_to_smt2_typed(rhs, binds, bind_count, vkind == Z3_TY_REAL, probe_smt, sizeof(probe_smt))) {
-                            snprintf(binds[bind_count].name, sizeof(binds[0].name), "%s", name);
-                            snprintf(binds[bind_count].init_expr, sizeof(binds[0].init_expr), "%s", rhs);
-                            binds[bind_count].has_init = true;
-                            binds[bind_count].kind = vkind;
-                            binds[bind_count].bits = vbits;
-                            bind_count++;
+                            upsert_z3_binding(binds, &bind_count, name, rhs, vkind, vbits);
                         }
                     }
                 }
