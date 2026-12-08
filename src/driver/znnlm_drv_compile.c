@@ -1019,7 +1019,7 @@ void compile_znnlm(const char *input_path, const char *output_bin, bool run_afte
         }
     } else {
         printf("  " C_GRAY "○" C_RESET " " C_BOLD "[2/4]" C_RESET " %-38s " C_DIM "skip" C_RESET "\n",
-               "Nim Safe Auto-Bridge (Parallel)");
+               "Nim Compilation");
     }
 
     char main_obj[MAX_PATH_LEN];
@@ -1035,7 +1035,7 @@ void compile_znnlm(const char *input_path, const char *output_bin, bool run_afte
     char *zig_argv[] = {
         zig_bin, "build-obj", "-OReleaseSafe", "-fPIC", "-fstrip",
 #ifndef __ANDROID__
-        "-lc", "-fstack-protector", "-fstack-check",
+        "-lc", "-fcompiler-rt", "-fstack-protector", "-fstack-check",
 #endif
         "-mcpu=native",
         "--cache-dir", ".znnlm-cache/zig", "--global-cache-dir", global_cache,
@@ -1079,7 +1079,7 @@ void compile_znnlm(const char *input_path, const char *output_bin, bool run_afte
         }
         g_active_nim_count = 0;
         printf("  " C_LIME "●" C_RESET " " C_BOLD "[2/4]" C_RESET " %-38s " C_DIM "%4lld ms" C_RESET "\n",
-               "Nim Safe Auto-Bridge (Parallel)", now_ms() - nim_t0);
+               "Nim Compilation", now_ms() - nim_t0);
     }
 
 #ifndef __APPLE__
