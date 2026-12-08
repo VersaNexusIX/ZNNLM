@@ -201,7 +201,7 @@ jobs:
           zig test lib/std/znnlm.zig
           zig test lib/std/znnlm_math.zig
           zig test lib/std/znnlm_sys.zig
-          zig test lib/std/znnlm_gpu.zig
+          zig test -lc lib/std/znnlm_gpu.zig
           zig test lib/std/znnlm_gfx.zig
           zig test lib/std/znnlm_z3.zig
           zig test src/znnlm.zig
