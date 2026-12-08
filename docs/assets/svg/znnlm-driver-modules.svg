@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 330" width="1120" height="330">
+
+  <defs>
+    <style>
+      .bg { fill: #0B0D10; }
+      .card { fill: #12161C; stroke: #252B36; stroke-width: 1.2; }
+      .card-hi { fill: #14191F; stroke: #C6FF00; stroke-width: 1.6; }
+      .row-alt { fill: #10141A; }
+      .title { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif; font-size: 20px; font-weight: 700; fill: #F4F6F9; }
+      .subtitle { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 12px; font-weight: 500; fill: #8B95A5; }
+      .h3 { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #F4F6F9; }
+      .h3-lime { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #C6FF00; }
+      .body { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 11px; fill: #B4BDCB; }
+      .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; fill: #D8E0EA; }
+      .mono-lime { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; font-weight: 700; fill: #C6FF00; }
+      .mono-dim { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 10.5px; fill: #7D8796; }
+      .line { stroke: #2A313E; stroke-width: 1.5; fill: none; }
+      .line-lime { stroke: #C6FF00; stroke-width: 1.8; fill: none; }
+      .bar-bg { fill: #1B2029; }
+      .bar-gray { fill: #4A5568; }
+      .bar-lime { fill: #C6FF00; }
+      .dot-lime { fill: #C6FF00; }
+      .dot-gray { fill: #64748B; }
+      .badge-lime { fill: #C6FF00; }
+      .badge-txt { font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; fill: #0B0D10; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4A5568"/>
+    </marker>
+    <marker id="arr-lime" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#C6FF00"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1120" height="330" rx="12"/>
+  <text x="36" y="42" class="title">Modular C11 Driver Architecture (src/driver/)</text>
+  <text x="36" y="62" class="subtitle">13 isolated single-responsibility containers compiled per detected TARGET_OS and TARGET_ARCH</text>
+
+  <rect x="36" y="94" width="245" height="62" rx="6" class="card-hi"/>
+  <text x="52" y="118" class="mono-lime">znnlm_drv_core.h</text>
+  <text x="52" y="140" class="body">Shared types, ANSI palette, APIs</text>
+
+  <rect x="302" y="94" width="245" height="62" rx="6" class="card"/>
+  <text x="318" y="118" class="mono">znnlm_drv_cli.c</text>
+  <text x="318" y="140" class="body">CLI dispatch, doctor, verify, init</text>
+
+  <rect x="568" y="94" width="245" height="62" rx="6" class="card"/>
+  <text x="584" y="118" class="mono">znnlm_drv_compile.c</text>
+  <text x="584" y="140" class="body">Pipeline, grammar, linking</text>
+
+  <rect x="834" y="94" width="250" height="62" rx="6" class="card-hi"/>
+  <text x="850" y="118" class="mono-lime">znnlm_drv_z3.c</text>
+  <text x="850" y="140" class="body">SMT-LIB2 solver &amp; lib axioms</text>
+
+  <rect x="36" y="172" width="245" height="62" rx="6" class="card"/>
+  <text x="52" y="196" class="mono">znnlm_drv_secscan.c</text>
+  <text x="52" y="218" class="body">Zig/Nim static security scanner</text>
+
+  <rect x="302" y="172" width="245" height="62" rx="6" class="card"/>
+  <text x="318" y="196" class="mono">znnlm_drv_codegen_c.c</text>
+  <text x="318" y="218" class="body">Zero-Zig native C11 backend</text>
+
+  <rect x="568" y="172" width="245" height="62" rx="6" class="card"/>
+  <text x="584" y="196" class="mono">znnlm_drv_nim.c</text>
+  <text x="584" y="218" class="body">Safe Nim FFI wrapper &amp; parser</text>
+
+  <rect x="834" y="172" width="250" height="62" rx="6" class="card"/>
+  <text x="850" y="196" class="mono">znnlm_drv_gpu.c</text>
+  <text x="850" y="218" class="body">Vulkan/OpenCL/CUDA/Metal probe</text>
+
+  <rect x="36" y="250" width="245" height="58" rx="6" class="card"/>
+  <text x="52" y="274" class="mono">znnlm_drv_env.c / fs.c</text>
+  <text x="52" y="294" class="body">Env gate &amp; O_NOFOLLOW staging</text>
+
+  <rect x="302" y="250" width="245" height="58" rx="6" class="card"/>
+  <text x="318" y="274" class="mono">znnlm_drv_proc.c</text>
+  <text x="318" y="294" class="body">fork/execv runner &amp; stage UI</text>
+
+  <rect x="568" y="250" width="516" height="58" rx="6" class="card"/>
+  <text x="584" y="274" class="mono">znnlm_drv_sandbox_{linux,android,bsd}.c + win32.c</text>
+  <text x="584" y="294" class="body">Platform-specific Landlock, Bionic, BSD, and Win32 isolation</text>
+</svg>

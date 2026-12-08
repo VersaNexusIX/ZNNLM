@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 340" width="1120" height="340">
+
+  <defs>
+    <style>
+      .bg { fill: #0B0D10; }
+      .card { fill: #12161C; stroke: #252B36; stroke-width: 1.2; }
+      .card-hi { fill: #14191F; stroke: #C6FF00; stroke-width: 1.6; }
+      .row-alt { fill: #10141A; }
+      .title { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif; font-size: 20px; font-weight: 700; fill: #F4F6F9; }
+      .subtitle { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 12px; font-weight: 500; fill: #8B95A5; }
+      .h3 { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #F4F6F9; }
+      .h3-lime { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #C6FF00; }
+      .body { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 11px; fill: #B4BDCB; }
+      .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; fill: #D8E0EA; }
+      .mono-lime { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; font-weight: 700; fill: #C6FF00; }
+      .mono-dim { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 10.5px; fill: #7D8796; }
+      .line { stroke: #2A313E; stroke-width: 1.5; fill: none; }
+      .line-lime { stroke: #C6FF00; stroke-width: 1.8; fill: none; }
+      .bar-bg { fill: #1B2029; }
+      .bar-gray { fill: #4A5568; }
+      .bar-lime { fill: #C6FF00; }
+      .dot-lime { fill: #C6FF00; }
+      .dot-gray { fill: #64748B; }
+      .badge-lime { fill: #C6FF00; }
+      .badge-txt { font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; fill: #0B0D10; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4A5568"/>
+    </marker>
+    <marker id="arr-lime" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#C6FF00"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1120" height="340" rx="12"/>
+  <text x="36" y="42" class="title">Z3 SMT Solver Formal Verification Engine</text>
+  <text x="36" y="62" class="subtitle">Compile-time SMT-LIB2 (ALL) proof architecture with exact bit-width bounds and native ZNNLM library axioms</text>
+
+  <rect x="36" y="96" width="220" height="196" rx="8" class="card"/>
+  <text x="52" y="122" class="h3">Source Extraction</text>
+  <text x="52" y="148" class="body">Typed bindings (i8..i64, u8..u64)</text>
+  <text x="52" y="168" class="body">Real &amp; scientific literals (f32, f64)</text>
+  <text x="52" y="188" class="body">Array literal rational sums</text>
+  <text x="52" y="208" class="body">requires / invariant / ensures</text>
+  <text x="52" y="228" class="body">Native math / gfx / sys calls</text>
+  <text x="52" y="248" class="body">Opaque runtime calls isolated</text>
+  <text x="52" y="270" class="mono-dim">Zero false-positive free vars</text>
+
+  <line x1="256" y1="194" x2="296" y2="194" class="line-lime" marker-end="url(#arr-lime)"/>
+
+  <rect x="296" y="96" width="250" height="196" rx="8" class="card-hi"/>
+  <text x="312" y="122" class="h3-lime">SMT-LIB2 Proof Obligations</text>
+  <text x="312" y="148" class="mono">1. Precondition SAT check</text>
+  <text x="312" y="168" class="mono">2. Contract negation UNSAT</text>
+  <text x="312" y="188" class="mono">3. Exact bit-width overflow</text>
+  <text x="312" y="208" class="mono">4. Division / modulo != 0</text>
+  <text x="312" y="228" class="mono">5. math.Rational den != 0</text>
+  <text x="312" y="248" class="mono">6. gfx.Canvas 1..4096</text>
+  <text x="312" y="270" class="mono-dim">Sandboxed z3 -smt2 -T:10</text>
+
+  <line x1="546" y1="150" x2="610" y2="150" class="line-lime" marker-end="url(#arr-lime)"/>
+  <line x1="546" y1="238" x2="610" y2="238" class="line" marker-end="url(#arr)"/>
+
+  <rect x="610" y="96" width="474" height="90" rx="8" class="card-hi"/>
+  <text x="628" y="124" class="h3-lime">UNSAT (Negation Impossible) -> PROVED</text>
+  <text x="628" y="148" class="body">No counterexample exists across the mathematical domain. Proceeds directly</text>
+  <text x="628" y="166" class="body">to Zig / Nim / C11 compilation with runtime contract guards still active.</text>
+
+  <rect x="610" y="202" width="474" height="90" rx="8" class="card"/>
+  <text x="628" y="230" class="h3">SAT (Counterexample Found) or UNKNOWN -> REJECT</text>
+  <text x="628" y="254" class="body">Appends (get-model) on SAT only, prints the exact violating variable</text>
+  <text x="628" y="272" class="body">assignment to stderr, cleans staging dir, and exits non-zero fail-closed.</text>
+</svg>

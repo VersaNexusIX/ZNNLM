@@ -1,0 +1,30 @@
+fn main() void {
+    const mask: u8 = 0b0000_1111;
+    const perm: u16 = 0o755;
+    const hexv: u32 = 0x100;
+    const base: i64 = 1000;
+    const step: i64 = base << 2;
+    const half: i64 = step >> 1;
+    const delta: i64 = -42;
+    const mag: i64 = @intCast(@abs(delta));
+    const bounded: i64 = @min(@max(mag, 10), 100);
+    const ratio: i64 = @divTrunc(half, bounded);
+    const chosen: i64 = if (ratio > 10) ratio else 10;
+
+    const tol: f64 = 1e-12;
+    const pi_approx: f64 = 3.14159265;
+    const area: f64 = pi_approx * 2.0;
+
+    const ok_flag: bool = true;
+
+    requires(mask == 15 and perm == 493 and hexv == 256);
+    requires(bounded > 0);
+    requires(ok_flag);
+    invariant(step == 4000 and half == 2000);
+    invariant(mag == 42 and bounded == 42);
+    invariant(chosen >= 10);
+    invariant(area > 6.28 and tol > 0.0);
+    ensures(ratio == 47);
+
+    print("z3_strict_suite: ratio={d}, chosen={d}\n", .{ ratio, chosen });
+}

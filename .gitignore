@@ -1,0 +1,11 @@
+znnlm
+ZNNLM
+znnlm_app
+.znnlm-cache/
+zig-out/
+.zig-cache/
+build-zig-src/
+build-cmake/
+*.o
+*.a
+*.out

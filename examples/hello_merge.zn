@@ -1,0 +1,12 @@
+import "examples/nim_math.nim" as nim_math
+import zig "examples/zig_math.zig"
+
+fn main() void {
+    const a: i64 = 40;
+    const b: i64 = 2;
+    requires(a > 0 and b > 0);
+    const sum = nim_math.addSafe(a, b);
+    const total = zig_math.multiplySafe(sum, 10);
+    ensures(total == 420);
+    print("hello_merge: total={d}\n", .{total});
+}

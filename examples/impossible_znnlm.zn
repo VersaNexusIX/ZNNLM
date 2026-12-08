@@ -1,0 +1,64 @@
+import "examples/nim_math.nim" as nim_math
+import zig "examples/zig_math.zig"
+
+const WirePacket = struct {
+    version: u7,
+    account_id: u19,
+    shard_id: u13,
+    amount: u25,
+};
+
+fn packWirePacket(pkt: WirePacket) u64 {
+    return @as(u64, pkt.version) |
+        (@as(u64, pkt.account_id) << 7) |
+        (@as(u64, pkt.shard_id) << 26) |
+        (@as(u64, pkt.amount) << 39);
+}
+
+fn unpackWirePacket(raw: u64) WirePacket {
+    return .{
+        .version = @intCast(raw & 0x7F),
+        .account_id = @intCast((raw >> 7) & 0x7FFFF),
+        .shard_id = @intCast((raw >> 26) & 0x1FFF),
+        .amount = @intCast((raw >> 39) & 0x1FFFFFF),
+    };
+}
+
+fn buildComptimeMixTable() [16]u64 {
+    var table: [16]u64 = undefined;
+    for (0..16) |i| {
+        const x: u64 = @intCast(i + 1);
+        table[i] = (x *% 0x9E3779B97F4A7C15) ^ (x << 13);
+    }
+    return table;
+}
+
+const MIX_TABLE = buildComptimeMixTable();
+
+fn sealPacket(pkt: WirePacket) u64 {
+    const raw: u64 = packWirePacket(pkt);
+    const idx: usize = @intCast(pkt.version & 15);
+    return raw ^ MIX_TABLE[idx];
+}
+
+fn main() void {
+    const base_a: i64 = 1250;
+    const bonus_b: i64 = 350;
+    requires(base_a > 0 and bonus_b > 0);
+    const nim_sum = nim_math.addSafe(base_a, bonus_b);
+    const zig_scaled = zig_math.multiplySafe(nim_sum, 10);
+    requires(zig_scaled > 0 and zig_scaled <= 33_554_431);
+    const pkt = WirePacket{
+        .version = 5,
+        .account_id = 409_123,
+        .shard_id = 4097,
+        .amount = @intCast(zig_scaled),
+    };
+    const raw_bits: u64 = packWirePacket(pkt);
+    const sealed = sealPacket(pkt);
+    const unsealed = unpackWirePacket(sealed ^ MIX_TABLE[@intCast(pkt.version & 15)]);
+    ensures(unsealed.version == 5 and unsealed.account_id == 409_123);
+    ensures(unsealed.shard_id == 4097 and unsealed.amount == 16_000);
+    ensures(packWirePacket(unsealed) == raw_bits);
+    print("ZNNLM 64-bit packed packet verified amount={d}\n", .{unsealed.amount});
+}

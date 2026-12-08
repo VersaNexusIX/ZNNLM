@@ -1,0 +1,39 @@
+use gfx, math, sys
+
+var fb_pixels: [48 * 24]gfx.Color = undefined;
+var fb_depth: [48 * 24]f32 = undefined;
+
+fn main() !void {
+    const t0 = sys.nowMs();
+    var canvas = try gfx.Canvas.init(48, 24, &fb_pixels, &fb_depth);
+    canvas.clear(gfx.Color.rgb(10, 10, 14));
+    canvas.renderRaytracedSphere(.{ .x = -0.6, .y = 0.8, .z = -0.7 }, gfx.Color.rgb(198, 255, 0));
+    canvas.fillTriangleDepth(4.0, 20.0, 0.5, 14.0, 20.0, 0.5, 9.0, 12.0, 0.5, gfx.Color.rgb(198, 255, 0));
+    const render_ms = sys.nowMs() - t0;
+
+    print("\n  ZNNLM 1.1.0 Graphics and Precision Math\n\n", .{});
+    canvas.renderAnsiHalfBlock();
+    print("\n  gfx.raytrace    {d:.3} ms\n", .{render_ms});
+
+    const a_iv = try math.IntervalF64.fromScalarChecked(1.0);
+    const b_iv = try math.IntervalF64.fromScalarChecked(3.0);
+    const q_iv = try math.IntervalF64.divChecked(a_iv, b_iv);
+    try q_iv.requirePrecision(1e-14);
+    ensures(q_iv.width() <= 1e-14);
+    print("  math.interval   mid={d:.15} width={e:.2}\n", .{ q_iv.midpoint(), q_iv.width() });
+
+    const mat_a = [3][3]f64{
+        .{ 4.0, 1.0, 2.0 },
+        .{ 3.0, 5.0, 1.0 },
+        .{ 1.0, 1.0, 3.0 },
+    };
+    const vec_b = [3]f64{ 4.0, 7.0, 3.0 };
+    const sol = try math.solveLinearGaussPivotF64Checked(3, mat_a, vec_b, 1e-12);
+    ensures(@abs(sol[0] - 0.5) < 1e-12);
+    print("  math.linear     x=[{d:.6}, {d:.6}, {d:.6}]\n", .{ sol[0], sol[1], sol[2] });
+
+    const cancel = [_]f64{ 1.0, 1e16, 1.0, -1e16 };
+    const exact_sum = try math.sumF64NeumaierChecked(&cancel);
+    ensures(@abs(exact_sum - 2.0) < 1e-12);
+    print("  math.neumaier   sum={d:.6}\n\n", .{exact_sum});
+}

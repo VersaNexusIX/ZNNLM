@@ -1,0 +1,13 @@
+fn main() void {
+    const balance: i64 = 10000;
+    const transfer: i64 = 2500;
+    requires(balance >= 0);
+    requires(transfer > 0);
+    requires(transfer <= balance);
+
+    const remaining: i64 = balance - transfer;
+    invariant(remaining >= 0);
+    ensures(remaining + transfer == balance);
+
+    print("z3_formal_proof: remaining={d}\n", .{remaining});
+}

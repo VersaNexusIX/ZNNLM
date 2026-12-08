@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" width="1120" height="430">
+
+  <defs>
+    <style>
+      .bg { fill: #0B0D10; }
+      .card { fill: #12161C; stroke: #252B36; stroke-width: 1.2; }
+      .card-hi { fill: #14191F; stroke: #C6FF00; stroke-width: 1.6; }
+      .row-alt { fill: #10141A; }
+      .title { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif; font-size: 20px; font-weight: 700; fill: #F4F6F9; }
+      .subtitle { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 12px; font-weight: 500; fill: #8B95A5; }
+      .h3 { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #F4F6F9; }
+      .h3-lime { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #C6FF00; }
+      .body { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 11px; fill: #B4BDCB; }
+      .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; fill: #D8E0EA; }
+      .mono-lime { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; font-weight: 700; fill: #C6FF00; }
+      .mono-dim { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 10.5px; fill: #7D8796; }
+      .line { stroke: #2A313E; stroke-width: 1.5; fill: none; }
+      .line-lime { stroke: #C6FF00; stroke-width: 1.8; fill: none; }
+      .bar-bg { fill: #1B2029; }
+      .bar-gray { fill: #4A5568; }
+      .bar-lime { fill: #C6FF00; }
+      .dot-lime { fill: #C6FF00; }
+      .dot-gray { fill: #64748B; }
+      .badge-lime { fill: #C6FF00; }
+      .badge-txt { font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; fill: #0B0D10; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4A5568"/>
+    </marker>
+    <marker id="arr-lime" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#C6FF00"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1120" height="430" rx="12"/>
+  <text x="36" y="42" class="title">7-Domain Offline Benchmark Comparison (Median ms, 3 Runs)</text>
+  <text x="36" y="62" class="subtitle">Verified ARM64 Termux hardware run across Enterprise, Security, Data Center, Math, Physics, Pharma, and Bio domains (lower is faster)</text>
+
+  <text x="52" y="98" class="mono-dim">LANG</text>
+  <text x="148" y="98" class="mono-dim">ENT</text>
+  <text x="224" y="98" class="mono-dim">SEC</text>
+  <text x="300" y="98" class="mono-dim">DC</text>
+  <text x="382" y="98" class="mono-dim">MATH</text>
+  <text x="462" y="98" class="mono-dim">PHYS</text>
+  <text x="556" y="98" class="mono-dim">PHARM</text>
+  <text x="642" y="98" class="mono-dim">BIO</text>
+  <text x="720" y="98" class="mono-dim">TOTAL</text>
+  <text x="822" y="98" class="mono-dim">RELATIVE TIME</text>
+  <text x="1020" y="98" class="mono-dim">PARITY</text>
+  <line x1="36" y1="106" x2="1084" y2="106" class="line"/>
+
+  <rect x="36" y="110" width="1048" height="32" rx="4" fill="#12161C"/>
+  <text x="52" y="130" class="mono">Go</text>
+  <text x="148" y="130" class="mono">13.14</text>
+  <text x="224" y="130" class="mono">7.22</text>
+  <text x="300" y="130" class="mono">57.03</text>
+  <text x="382" y="130" class="mono">27.63</text>
+  <text x="462" y="130" class="mono">132.53</text>
+  <text x="556" y="130" class="mono">58.35</text>
+  <text x="642" y="130" class="mono">2.13</text>
+  <text x="720" y="130" class="mono">298.20 ms</text>
+  <rect x="822" y="120" width="180" height="12" rx="3" class="bar-bg"/>
+  <rect x="822" y="120" width="162" height="12" rx="3" class="bar-gray"/>
+  <text x="1020" y="130" class="mono-lime">PASS</text>
+  <rect x="36" y="148" width="1048" height="32" rx="4" class="row-alt"/>
+  <text x="52" y="168" class="mono">Rust</text>
+  <text x="148" y="168" class="mono">7.44</text>
+  <text x="224" y="168" class="mono">6.03</text>
+  <text x="300" y="168" class="mono">44.17</text>
+  <text x="382" y="168" class="mono">23.03</text>
+  <text x="462" y="168" class="mono">152.91</text>
+  <text x="556" y="168" class="mono">63.47</text>
+  <text x="642" y="168" class="mono">1.70</text>
+  <text x="720" y="168" class="mono">299.14 ms</text>
+  <rect x="822" y="158" width="180" height="12" rx="3" class="bar-bg"/>
+  <rect x="822" y="158" width="163" height="12" rx="3" class="bar-gray"/>
+  <text x="1020" y="168" class="mono-lime">PASS</text>
+  <rect x="36" y="186" width="1048" height="32" rx="4" class="card-hi"/>
+  <text x="52" y="206" class="mono-lime">ZNNLM</text>
+  <text x="148" y="206" class="mono-lime">12.47</text>
+  <text x="224" y="206" class="mono-lime">6.06</text>
+  <text x="300" y="206" class="mono-lime">46.40</text>
+  <text x="382" y="206" class="mono-lime">22.76</text>
+  <text x="462" y="206" class="mono-lime">148.37</text>
+  <text x="556" y="206" class="mono-lime">63.32</text>
+  <text x="642" y="206" class="mono-lime">1.66</text>
+  <text x="720" y="206" class="mono-lime">301.03 ms</text>
+  <rect x="822" y="196" width="180" height="12" rx="3" class="bar-bg"/>
+  <rect x="822" y="196" width="164" height="12" rx="3" class="bar-lime"/>
+  <text x="1020" y="206" class="mono-lime">PASS</text>
+  <rect x="36" y="224" width="1048" height="32" rx="4" class="row-alt"/>
+  <text x="52" y="244" class="mono">Nim</text>
+  <text x="148" y="244" class="mono">8.89</text>
+  <text x="224" y="244" class="mono">6.18</text>
+  <text x="300" y="244" class="mono">47.15</text>
+  <text x="382" y="244" class="mono">23.62</text>
+  <text x="462" y="244" class="mono">155.17</text>
+  <text x="556" y="244" class="mono">60.92</text>
+  <text x="642" y="244" class="mono">3.02</text>
+  <text x="720" y="244" class="mono">304.99 ms</text>
+  <rect x="822" y="234" width="180" height="12" rx="3" class="bar-bg"/>
+  <rect x="822" y="234" width="166" height="12" rx="3" class="bar-gray"/>
+  <text x="1020" y="244" class="mono-lime">PASS</text>
+  <rect x="36" y="262" width="1048" height="32" rx="4" fill="#12161C"/>
+  <text x="52" y="282" class="mono">Zig</text>
+  <text x="148" y="282" class="mono">22.93</text>
+  <text x="224" y="282" class="mono">9.05</text>
+  <text x="300" y="282" class="mono">47.68</text>
+  <text x="382" y="282" class="mono">22.93</text>
+  <text x="462" y="282" class="mono">147.49</text>
+  <text x="556" y="282" class="mono">63.39</text>
+  <text x="642" y="282" class="mono">1.40</text>
+  <text x="720" y="282" class="mono">313.60 ms</text>
+  <rect x="822" y="272" width="180" height="12" rx="3" class="bar-bg"/>
+  <rect x="822" y="272" width="171" height="12" rx="3" class="bar-gray"/>
+  <text x="1020" y="282" class="mono-lime">PASS</text>
+  <rect x="36" y="300" width="1048" height="32" rx="4" class="row-alt"/>
+  <text x="52" y="320" class="mono">C</text>
+  <text x="148" y="320" class="mono">4.68</text>
+  <text x="224" y="320" class="mono">6.11</text>
+  <text x="300" y="320" class="mono">47.08</text>
+  <text x="382" y="320" class="mono">22.87</text>
+  <text x="462" y="320" class="mono">166.69</text>
+  <text x="556" y="320" class="mono">66.61</text>
+  <text x="642" y="320" class="mono">1.68</text>
+  <text x="720" y="320" class="mono">315.65 ms</text>
+  <rect x="822" y="310" width="180" height="12" rx="3" class="bar-bg"/>
+  <rect x="822" y="310" width="172" height="12" rx="3" class="bar-gray"/>
+  <text x="1020" y="320" class="mono-lime">PASS</text>
+  <rect x="36" y="338" width="1048" height="32" rx="4" fill="#12161C"/>
+  <text x="52" y="358" class="mono">C++</text>
+  <text x="148" y="358" class="mono">5.93</text>
+  <text x="224" y="358" class="mono">6.00</text>
+  <text x="300" y="358" class="mono">47.29</text>
+  <text x="382" y="358" class="mono">22.84</text>
+  <text x="462" y="358" class="mono">166.78</text>
+  <text x="556" y="358" class="mono">66.67</text>
+  <text x="642" y="358" class="mono">1.65</text>
+  <text x="720" y="358" class="mono">317.63 ms</text>
+  <rect x="822" y="348" width="180" height="12" rx="3" class="bar-bg"/>
+  <rect x="822" y="348" width="173" height="12" rx="3" class="bar-gray"/>
+  <text x="1020" y="358" class="mono-lime">PASS</text>
+
+  <text x="36" y="406" class="mono-dim">ZNNLM 1.1.0 ranks #1 in MATH (22.76 ms), outperforms Nim, Zig, C, and C++ overall while keeping ReleaseSafe checks and contracts active.</text>
+</svg>

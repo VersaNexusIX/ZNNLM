@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 340" width="1120" height="340">
+
+  <defs>
+    <style>
+      .bg { fill: #0B0D10; }
+      .card { fill: #12161C; stroke: #252B36; stroke-width: 1.2; }
+      .card-hi { fill: #14191F; stroke: #C6FF00; stroke-width: 1.6; }
+      .row-alt { fill: #10141A; }
+      .title { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif; font-size: 20px; font-weight: 700; fill: #F4F6F9; }
+      .subtitle { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 12px; font-weight: 500; fill: #8B95A5; }
+      .h3 { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #F4F6F9; }
+      .h3-lime { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #C6FF00; }
+      .body { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 11px; fill: #B4BDCB; }
+      .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; fill: #D8E0EA; }
+      .mono-lime { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; font-weight: 700; fill: #C6FF00; }
+      .mono-dim { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 10.5px; fill: #7D8796; }
+      .line { stroke: #2A313E; stroke-width: 1.5; fill: none; }
+      .line-lime { stroke: #C6FF00; stroke-width: 1.8; fill: none; }
+      .bar-bg { fill: #1B2029; }
+      .bar-gray { fill: #4A5568; }
+      .bar-lime { fill: #C6FF00; }
+      .dot-lime { fill: #C6FF00; }
+      .dot-gray { fill: #64748B; }
+      .badge-lime { fill: #C6FF00; }
+      .badge-txt { font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; fill: #0B0D10; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4A5568"/>
+    </marker>
+    <marker id="arr-lime" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#C6FF00"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1120" height="340" rx="12"/>
+  <text x="36" y="42" class="title">Defense-in-Depth Purple Team Security Architecture</text>
+  <text x="36" y="62" class="subtitle">Five independent security rings protecting compilation, linking, and runtime execution</text>
+
+  <rect x="36" y="92" width="1048" height="42" rx="6" class="card-hi"/>
+  <text x="54" y="118" class="h3-lime">Ring 1: Environment &amp; Path Gate</text>
+  <text x="340" y="118" class="body">Rejects LD_PRELOAD, LD_LIBRARY_PATH, LD_PROFILE; O_NOFOLLOW staging; allowlisted stdlib paths</text>
+
+  <rect x="36" y="142" width="1048" height="42" rx="6" class="card"/>
+  <text x="54" y="168" class="h3">Ring 2: Static Security Scanner</text>
+  <text x="340" y="168" class="body">Blocks NUL/C1 bytes, @cImport, @ptrFromInt, @bitCast, std.fs/os, Nim staticExec, emit, copyMem, unsafeNew</text>
+
+  <rect x="36" y="192" width="1048" height="42" rx="6" class="card"/>
+  <text x="54" y="218" class="h3">Ring 3: Z3 SMT Formal Gate</text>
+  <text x="340" y="218" class="body">Mathematically proves contract validity, bit-width overflow freedom, division-by-zero safety, and library invariants</text>
+
+  <rect x="36" y="242" width="1048" height="42" rx="6" class="card"/>
+  <text x="54" y="268" class="h3">Ring 4: Hardened ELF Output</text>
+  <text x="340" y="268" class="body">PIE, Full RELRO (BIND_NOW), Non-Executable Stack (NX), -fstack-protector-strong, _FORTIFY_SOURCE=2, 64B PT_TLS</text>
+
+  <rect x="36" y="292" width="1048" height="36" rx="6" class="card"/>
+  <text x="54" y="315" class="h3">Ring 5: OS Execution Sandbox</text>
+  <text x="340" y="315" class="body">Linux Landlock LSM + rlimits, Android Bionic SELinux-safe isolation, BSD/POSIX rlimits, zero system() calls</text>
+</svg>

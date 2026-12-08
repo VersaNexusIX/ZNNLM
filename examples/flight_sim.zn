@@ -1,0 +1,198 @@
+const G0: f64 = 9.80665;
+const R_EARTH: f64 = 6_371_000.0;
+const T0: f64 = 288.15;
+const P0: f64 = 101_325.0;
+const LAPSE: f64 = 0.0065;
+const R_AIR: f64 = 287.05287;
+const GAMMA: f64 = 1.4;
+const RHO0: f64 = 1.225;
+
+const WING_AREA: f64 = 16.2;
+const WING_SPAN: f64 = 11.0;
+const ASPECT_RATIO: f64 = (WING_SPAN * WING_SPAN) / WING_AREA;
+const OSWALD_E: f64 = 0.80;
+const CD0: f64 = 0.032;
+const CL0: f64 = 0.25;
+const CL_ALPHA: f64 = 5.1;
+const ALPHA_STALL: f64 = 0.2617993878;
+const THRUST_MAX_SL: f64 = 2900.0;
+const TSFC: f64 = 1.8e-5;
+const DRY_MASS: f64 = 950.0;
+
+const Atmosphere = struct {
+    temp: f64,
+    pressure: f64,
+    density: f64,
+    sound_speed: f64,
+};
+
+const State = struct {
+    x: f64,
+    h: f64,
+    vx: f64,
+    vz: f64,
+    mass: f64,
+};
+
+const Deriv = struct {
+    dx: f64,
+    dh: f64,
+    dvx: f64,
+    dvz: f64,
+    dm: f64,
+};
+
+fn isaAtmosphere(altitude: f64) Atmosphere {
+    const h = @max(0.0, @min(altitude, 11_000.0));
+    const temp = T0 - LAPSE * h;
+    const exp = G0 / (R_AIR * LAPSE);
+    const pressure = P0 * std.math.pow(f64, temp / T0, exp);
+    const density = pressure / (R_AIR * temp);
+    const sound_speed = std.math.sqrt(GAMMA * R_AIR * temp);
+    return .{
+        .temp = temp,
+        .pressure = pressure,
+        .density = density,
+        .sound_speed = sound_speed,
+    };
+}
+
+fn gravityAt(altitude: f64) f64 {
+    const h = @max(0.0, altitude);
+    const ratio = R_EARTH / (R_EARTH + h);
+    return G0 * ratio * ratio;
+}
+
+fn liftCoeff(alpha: f64) f64 {
+    if (alpha <= ALPHA_STALL) {
+        return CL0 + CL_ALPHA * alpha;
+    }
+    const peak = CL0 + CL_ALPHA * ALPHA_STALL;
+    const post = peak - 2.4 * (alpha - ALPHA_STALL);
+    return @max(0.2, post);
+}
+
+fn dragCoeff(cl: f64) f64 {
+    const k = 1.0 / (std.math.pi * OSWALD_E * ASPECT_RATIO);
+    return CD0 + k * cl * cl;
+}
+
+fn pitchCommand(t: f64, h: f64) f64 {
+    if (t < 15.0) return 0.14;
+    if (h < 1500.0) return 0.11;
+    if (h < 2200.0) return 0.06;
+    return 0.025;
+}
+
+fn throttleCommand(h: f64, mass: f64) f64 {
+    if (mass <= DRY_MASS) return 0.0;
+    if (h < 1800.0) return 1.0;
+    return 0.72;
+}
+
+fn derivatives(t: f64, s: State) Deriv {
+    const atm = isaAtmosphere(s.h);
+    const g = gravityAt(s.h);
+    const speed = std.math.sqrt(s.vx * s.vx + s.vz * s.vz);
+    const safe_speed = @max(speed, 1.0);
+    const gamma_path = std.math.atan2(s.vz, @max(s.vx, 0.1));
+    const theta = pitchCommand(t, s.h);
+    const alpha = @max(-0.15, @min(theta - gamma_path, 0.35));
+
+    const q = 0.5 * atm.density * safe_speed * safe_speed;
+    const cl = liftCoeff(alpha);
+    const cd = dragCoeff(cl);
+    const lift = q * WING_AREA * cl;
+    const drag = q * WING_AREA * cd;
+
+    const throttle = throttleCommand(s.h, s.mass);
+    const thrust = throttle * THRUST_MAX_SL * std.math.pow(f64, atm.density / RHO0, 0.7);
+
+    const cos_g = std.math.cos(gamma_path);
+    const sin_g = std.math.sin(gamma_path);
+    const cos_t = std.math.cos(theta);
+    const sin_t = std.math.sin(theta);
+
+    const fx = thrust * cos_t - drag * cos_g - lift * sin_g;
+    const fz = thrust * sin_t - drag * sin_g + lift * cos_g - s.mass * g;
+    const dm = if (s.mass > DRY_MASS) -TSFC * thrust else 0.0;
+
+    return .{
+        .dx = s.vx,
+        .dh = s.vz,
+        .dvx = fx / s.mass,
+        .dvz = fz / s.mass,
+        .dm = dm,
+    };
+}
+
+fn addScaled(s: State, d: Deriv, scale: f64) State {
+    return .{
+        .x = s.x + d.dx * scale,
+        .h = @max(0.0, s.h + d.dh * scale),
+        .vx = s.vx + d.dvx * scale,
+        .vz = s.vz + d.dvz * scale,
+        .mass = @max(DRY_MASS, s.mass + d.dm * scale),
+    };
+}
+
+fn rk4Step(t: f64, dt: f64, s: State) State {
+    const k1 = derivatives(t, s);
+    const k2 = derivatives(t + 0.5 * dt, addScaled(s, k1, 0.5 * dt));
+    const k3 = derivatives(t + 0.5 * dt, addScaled(s, k2, 0.5 * dt));
+    const k4 = derivatives(t + dt, addScaled(s, k3, dt));
+
+    const next_h = s.h + (dt / 6.0) * (k1.dh + 2.0 * k2.dh + 2.0 * k3.dh + k4.dh);
+    var next_vz = s.vz + (dt / 6.0) * (k1.dvz + 2.0 * k2.dvz + 2.0 * k3.dvz + k4.dvz);
+    if (next_h <= 0.0 and next_vz < 0.0) {
+        next_vz = 0.0;
+    }
+    return .{
+        .x = s.x + (dt / 6.0) * (k1.dx + 2.0 * k2.dx + 2.0 * k3.dx + k4.dx),
+        .h = @max(0.0, next_h),
+        .vx = s.vx + (dt / 6.0) * (k1.dvx + 2.0 * k2.dvx + 2.0 * k3.dvx + k4.dvx),
+        .vz = next_vz,
+        .mass = @max(DRY_MASS, s.mass + (dt / 6.0) * (k1.dm + 2.0 * k2.dm + 2.0 * k3.dm + k4.dm)),
+    };
+}
+
+fn main() void {
+    const dt: f64 = 0.1;
+    const total_steps: usize = 3000;
+    var state = State{
+        .x = 0.0,
+        .h = 10.0,
+        .vx = 38.0,
+        .vz = 1.5,
+        .mass = 1111.0,
+    };
+
+    requires(dt > 0.0 and state.mass > DRY_MASS and state.vx > 0.0);
+
+    print("t(s)   alt(m)   dist(km)  tas(m/s)  climb(m/s)  mach    rho(kg/m3)  mass(kg)\n", .{});
+
+    var step: usize = 0;
+    while (step <= total_steps) : (step += 1) {
+        const t = @as(f64, @floatFromInt(step)) * dt;
+        const atm = isaAtmosphere(state.h);
+        const tas = std.math.sqrt(state.vx * state.vx + state.vz * state.vz);
+        const mach = tas / atm.sound_speed;
+
+        if (step % 300 == 0) {
+            print("{d:5.1}  {d:7.1}  {d:8.2}  {d:8.2}  {d:10.2}  {d:6.3}  {d:10.4}  {d:8.2}\n", .{
+                t,
+                state.h,
+                state.x / 1000.0,
+                tas,
+                state.vz,
+                mach,
+                atm.density,
+                state.mass,
+            });
+        }
+
+        state = rk4Step(t, dt, state);
+        ensures(!std.math.isNan(state.h) and !std.math.isInf(state.h));
+        ensures(state.mass >= DRY_MASS and state.h >= 0.0);
+    }
+}

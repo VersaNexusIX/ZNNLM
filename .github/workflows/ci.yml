@@ -1,0 +1,214 @@
+name: ZNNLM CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - name: Verify ZNNLM manifest integrity
+        run: |
+          python3 - << 'EOF'
+          import hashlib, json, pathlib, sys
+          m = json.loads(pathlib.Path("ZNNLM_MERGE_MANIFEST.json").read_text())
+          bad = [
+              f for f, h in m["sha256"].items()
+              if not pathlib.Path(f).exists()
+              or hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest() != h
+          ]
+          if bad:
+              print("Manifest mismatch:", bad)
+              sys.exit(1)
+          nul_files = [
+              f for f in m["sha256"]
+              if f.endswith((".c", ".zig", ".nim", ".sh", ".yml", "Makefile"))
+              and b"\x00" in pathlib.Path(f).read_bytes()
+          ]
+          if nul_files:
+              print("Raw NUL byte detected in source:", nul_files)
+              sys.exit(1)
+          print(f"Verified {len(m['sha256'])} manifest SHA-256 entries and zero NUL bytes.")
+          EOF
+      - name: Build ZNNLM driver
+        run: make
+      - name: Verify version and examples
+        run: |
+          ./znnlm --version
+          ./znnlm doctor
+          ./znnlm check examples/hello_merge.zn
+          ./znnlm check examples/flight_sim.zn
+          ./znnlm check examples/impossible_znnlm.zn
+          ./znnlm check examples/gpu_parallel_compute.zn
+          ./znnlm check examples/math_scientific_suite.zn
+          ./znnlm check examples/clean_grammar_demo.zn
+          ./znnlm check examples/z3_formal_proof.zn
+          ./znnlm check examples/z3_strict_suite.zn
+          ./znnlm check examples/z3_native_solver.zn
+          ./znnlm check examples/render_and_extreme_math.zn
+      - name: Run negative security regression checks
+        run: |
+          python3 - << 'EOF'
+          import pathlib, subprocess, tempfile
+          cases = [
+              ("nul.zn", b"pub fn main() void {}\n\x00@setRuntimeSafety(false)\n"),
+              ("cimport.zn", b"const c = @cImport({}); pub fn main() void { _ = c; }\n"),
+              ("at_field.zn", b'pub fn main() void { _ = @field(std, "fs"); }\n'),
+              ("std_io.zn", b"pub fn main() void { _ = std.Io.Dir; }\n"),
+              ("contract.zn", b"pub fn main() void {\n    requires(true)) if (false)\n}\n"),
+              ("alias_std.zn", b"pub fn main() void { const s = (std); _ = s; }\n"),
+              ("raw_ident.zn", b'pub fn main() void { _ = std.@"process"; }\n'),
+              ("std_fs.zn", b"pub fn main() void { _ = std.fs.cwd(); }\n"),
+              ("std_c.zn", b"pub fn main() void { const c = std.c; _ = c; }\n"),
+              ("internal_std.zn", b"pub fn main() void { _ = __znnlm_std.fs; }\n"),
+              ("comment_import.zn", b'pub fn main() void { _ = @import//x\n("std"); }\n'),
+              ("ptr_from_int.zn", b"pub fn main() void { const p: *u8 = @ptrFromInt(4096); _ = p; }\n"),
+              ("int_from_ptr.zn", b"pub fn main() void { var x: u8 = 1; _ = @intFromPtr(&x); }\n"),
+              ("export_fn.zn", b"export fn hijack() callconv(.c) void {}\npub fn main() void {}\n"),
+              ("ptr_cast.zn", b"pub fn main() void { var x: u32 = 1; const p: [*]u8 = @ptrCast(&x); _ = p; }\n"),
+              ("packed_union.zn", b"const U = packed union { a: usize, p: *u8 }; pub fn main() void { _ = U; }\n"),
+              ("c_ptr.zn", b"pub fn main() void { var p: [*c]u8 = null; _ = p; }\n"),
+              ("mem_cast.zn", b"pub fn main() void { _ = std.mem.bytesToValue; }\n"),
+              ("contract_comment.zn", b"pub fn main() void {\n    requires(false // )\n}\n"),
+              ("bit_cast.zn", b"pub fn main() void { const a: usize = 4096; const p: *u8 = @bitCast(a); _ = p; }\n"),
+              ("const_cast.zn", b"pub fn main() void { const x: u8 = 1; const p: *u8 = @constCast(&x); _ = p; }\n"),
+              ("untagged_union.zn", b"const U = union { a: usize, p: *u8 }; pub fn main() void { _ = U; }\n"),
+              ("at_type.zn", b"const P = @Type(.{ .pointer = undefined }); pub fn main() void { _ = P; }\n"),
+              ("allowzero.zn", b"pub fn main() void { var p: *allowzero u8 = undefined; _ = p; }\n"),
+              ("linksection.zn", b'const x: u8 linksection(".init_array") = 0; pub fn main() void { _ = x; }\n'),
+              ("branch_quota.zn", b"pub fn main() void { comptime { @setEvalBranchQuota(10000000); } }\n"),
+              ("slice_ptr.zn", b"pub fn main() void { var a: [4]u8 = .{1,2,3,4}; const s: []u8 = &a; _ = s.ptr[10]; }\n"),
+              ("sentinel_ptr.zn", b"pub fn main() void { var p: [*:0]const u8 = \"hi\"; _ = p[10]; }\n"),
+              ("at_src.zn", b"pub fn main() void { _ = @src(); }\n"),
+              ("c1_ctrl.zn", b"pub fn main() void { // \x9b31m\n}\n"),
+              ("field_seal.zn", b"pub fn main() void { var x = 1; _ = x.seal; }\n"),
+              ("at_union.zn", b"const U = @Union(.auto, null, &.{}, &.{}, &.{}); pub fn main() void { _ = U; }\n"),
+              ("ret_addr.zn", b"pub fn main() void { _ = @returnAddress(); }\n"),
+              ("frame_addr.zn", b"pub fn main() void { _ = @frameAddress(); }\n"),
+              ("disable_instr.zn", b"pub fn main() void { @disableInstrumentation(); }\n"),
+              ("field_tids.zn", b"pub fn main() void { var x = 1; _ = x.tids; }\n"),
+              ("field_allocator.zn", b"pub fn main() void { var x = 1; _ = x.allocator; }\n"),
+              ("at_pointer.zn", b"const P = @Pointer(.many, .{}, u8, null); pub fn main() void { _ = P; }\n"),
+              ("at_cinclude.zn", b'pub fn main() void { @cInclude("stdlib.h"); }\n'),
+              ("at_extern.zn", b'pub fn main() void { _ = @extern(*u8, .{ .name = "x" }); }\n'),
+              ("nim_main_bypass.zn", b"pub fn main() void { foo_NimMain(); }\n"),
+              ("nim_raw_call.zn", b"pub fn main() void { _ = znnlm_nim_foo_bar(1); }\n"),
+              ("enum_from_int.zn", b"pub fn main() void { const E = enum(u64) { _ }; const x: E = @enumFromInt(1); _ = x; }\n"),
+              ("field_active_borrows.zn", b"pub fn main() void { var x = 1; _ = x.active_borrows; }\n"),
+              ("field_canary.zn", b"pub fn main() void { var x = 1; _ = x.canary; }\n"),
+              ("field_epoch.zn", b"pub fn main() void { var x = 1; _ = x.epoch; }\n"),
+              ("field_owner.zn", b"pub fn main() void { var x = 1; _ = x.owner; }\n"),
+              ("field_alive.zn", b"pub fn main() void { var x = 1; _ = x.alive; }\n"),
+              ("missing_main.zn", b"pub fn helper() void {}\n"),
+          ]
+          nim_cases = [
+              ("bad_ext.txt", b"import os\nproc f*(a: int64): int64 = a\n"),
+              ("codegendecl.nim", b'{.codegenDecl: "int $2$3".}\nproc f*(a: int64): int64 = a\n'),
+              ("exportc.nim", b'{.exportc: "main".}\nproc f*(a: int64): int64 = a\n'),
+              ("define_danger.nim", b"{.define: danger.}\nproc f*(a: int64): int64 = a\n"),
+              ("when_import.nim", b"when true: import std/tempfiles\nproc f*(a: int64): int64 = a\n"),
+              ("suffix_import.nim", b"const x = 1'i64\nimport std/files\nproc f*(a: int64): int64 = a\n"),
+              ("triple_str.nim", b'const s = \"\"\"\nhello\n\"\"\"; import std/files\nproc f*(a: int64): int64 = a\n'),
+              ("gen_raw.nim", b'const s = x"\\"; import std/tempfiles\nproc f*(a: int64): int64 = a\n'),
+              ("char_quote.nim", b"const c = '\"'; import std/files\nproc f*(a: int64): int64 = a\n"),
+              ("quad_triple.nim", b'const s = \"\"\"\nhello\"\"\"\"; import std/tempfiles\nproc f*(a: int64): int64 = a\n'),
+              ("nim_cast.nim", b"proc f*(a: int64): int64 = cast[ptr int64](a)[]\n"),
+              ("nim_copymem.nim", b"proc f*(a: int64): int64 =\n  copyMem(nil, nil, 0)\n  result = a\n"),
+              ("nim_lines.nim", b'proc f*(a: int64): int64 =\n  for l in lines("/etc/passwd"): discard l\n  result = a\n'),
+              ("nim_readlines.nim", b'proc f*(a: int64): int64 =\n  discard readLines("/etc/passwd", 1)\n  result = a\n'),
+              ("nim_createshared.nim", b"proc f*(a: int64): int64 =\n  let p = createShared(int64)\n  freeShared(p)\n  result = a\n"),
+              ("nim_quit.nim", b"proc f*(a: int64): int64 =\n  quit(0)\n"),
+              ("nim_ctrlc.nim", b"proc f*(a: int64): int64 =\n  setControlCHook(nil)\n  result = a\n"),
+              ("nim_cstrarr.nim", b"proc f*(a: int64): int64 =\n  let x = allocCStringArray(@[])\n  deallocCStringArray(x)\n  result = a\n"),
+              ("nim_srcpath.nim", b"proc f*(a: int64): int64 =\n  let s = currentSourcePath()\n  result = a + int64(s.len)\n"),
+              ("nim_rawenv.nim", b"proc f*(a: int64): int64 =\n  discard rawEnv(f)\n  result = a\n"),
+              ("nim_newsequninit.nim", b"proc f*(a: int64): int64 =\n  var s = newSeqUninitialized[uint8](8)\n  result = a + int64(s.len)\n"),
+              ("nim_gcdisable.nim", b"proc f*(a: int64): int64 =\n  GC_disable()\n  result = a\n"),
+              ("nim_newsequninit2.nim", b"proc f*(a: int64): int64 =\n  var s = newSeqUninit[uint8](8)\n  result = a + int64(s.len)\n"),
+              ("nim_newstruninit.nim", b"proc f*(a: int64): int64 =\n  var s = newStringUninit(8)\n  result = a + int64(s.len)\n"),
+              ("nim_setlenuninit.nim", b"proc f*(a: int64): int64 =\n  var s: seq[uint8]\n  s.setLenUninit(8)\n  result = a + int64(s.len)\n"),
+              ("nim_createthread.nim", b"proc f*(a: int64): int64 =\n  var t: Thread[int]\n  createThread(t, proc(x: int) = discard, 0)\n  result = a\n"),
+              ("nim_unsafenew.nim", b"proc f*(a: int64): int64 =\n  var r: ref int64\n  unsafeNew(r, 1)\n  result = a\n"),
+              ("nim_doc_nest_bypass.nim", b"##[ #[ ]##\nimport std/os\nproc f*(a: int64): int64 = a\n"),
+              ("nim_unterm_comment.nim", b"#[ unterminated\nproc f*(a: int64): int64 = a\n"),
+              ("nim_allocimpl.nim", b"proc f*(a: int64): int64 =\n  let p = allocImpl(16)\n  deallocImpl(p)\n  result = a\n"),
+              ("nim_zeromem.nim", b"proc f*(a: int64): int64 =\n  nimZeroMem(nil, 0)\n  result = a\n"),
+              ("nim_gcorc.nim", b"proc f*(a: int64): int64 =\n  GC_disableOrc()\n  result = a\n"),
+              ("nim_cmalloc.nim", b"proc f*(a: int64): int64 =\n  let p = c_malloc(16)\n  c_free(p)\n  result = a\n"),
+              ("nim_utf8_raw_bypass.nim", b'const s = \xc3\xa9"\\\\"; import std/tempfiles #"\nproc f*(a: int64): int64 = a\n'),
+              ("nim_cprintf.nim", b'proc f*(a: int64): int64 =\n  discard c_printf("%s")\n  result = a\n'),
+              ("nim_csignal.nim", b"proc f*(a: int64): int64 =\n  discard c_signal(2, nil)\n  result = a\n"),
+              ("nim_frame.nim", b"proc f*(a: int64): int64 =\n  discard getFrame()\n  result = a\n"),
+              ("nim_hook.nim", b"proc f*(a: int64): int64 =\n  onUnhandledException = nil\n  result = a\n"),
+              ("nim_gcstats.nim", b"proc f*(a: int64): int64 =\n  discard GC_getStatistics()\n  result = a\n"),
+              ("nim_repr.nim", b"proc f*(a: int64): int64 =\n  discard repr(a)\n  result = a\n"),
+          ]
+          znnlm_bin = str(pathlib.Path("./znnlm").resolve())
+          with tempfile.TemporaryDirectory() as td:
+              for name, data in cases:
+                  p = pathlib.Path(td) / name
+                  p.write_bytes(data)
+                  r = subprocess.run([znnlm_bin, "check", name], cwd=td, capture_output=True, text=True)
+                  assert r.returncode != 0, f"Security test {name} unexpectedly passed!"
+              nim_cases += [
+                  ("nim_thread_hook.nim", b"proc f*(): int {.exportc.} = onThreadDestruction(nil); 0\n"),
+                  ("nim_gc_stack.nim", b"proc f*(): int {.exportc.} = nimGC_setStackBottom(nil); 0\n"),
+                  ("nim_stack_trace.nim", b"proc f*(): int {.exportc.} = discard getStackTrace(); 0\n"),
+              ]
+              for name, data in nim_cases:
+                  np = pathlib.Path(td) / name
+                  np.write_bytes(data)
+                  caller = pathlib.Path(td) / f"call_{name}.zn"
+                  caller.write_text(f'import nim "{name}"\npub fn main() void {{}}\n')
+                  r = subprocess.run([znnlm_bin, "check", caller.name], cwd=td, capture_output=True, text=True)
+                  assert r.returncode != 0, f"Nim security test {name} unexpectedly passed!"
+                  expected = "Nim import must use .nim extension" if name.endswith(".txt") else "Security Policy Block"
+                  assert expected in r.stderr, f"Unexpected error for {name}: {r.stderr}"
+          import os
+          env_bad = dict(os.environ)
+          env_bad["LD_PROFILE"] = "libm.so.6"
+          r_prof = subprocess.run([znnlm_bin, "gpu"], env=env_bad, capture_output=True, text=True)
+          assert r_prof.returncode != 0, "LD_PROFILE was not rejected!"
+          with tempfile.TemporaryDirectory() as td2:
+              nested = pathlib.Path(td2) / "nested_main.zn"
+              nested.write_text("const S = struct { pub fn main() void {} };\n")
+              rn = subprocess.run([znnlm_bin, "check", nested.name], cwd=td2, capture_output=True, text=True)
+              assert rn.returncode != 0, "Nested pub fn main without top-level main was not rejected!"
+          print("All CI negative security checks passed.")
+          EOF
+      - name: Install Nim and Zig toolchain for static checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends nim=1.6.14-1ubuntu2
+          nim --version
+          if ! command -v zig >/dev/null 2>&1; then
+            echo "zig toolchain required for Zig unit tests" >&2
+            exit 1
+          fi
+      - name: Run Zig and Nim static checks
+        run: |
+          zig test lib/std/znnlm.zig
+          zig test lib/std/znnlm_math.zig
+          zig test lib/std/znnlm_sys.zig
+          zig test lib/std/znnlm_gpu.zig
+          zig test lib/std/znnlm_gfx.zig
+          zig test lib/std/znnlm_z3.zig
+          zig test src/znnlm.zig
+          nim check --hints:off nim_core/znnlm_nim_bridge.nim
+      - name: Verify end-to-end build, run, and ELF hardening
+        run: |
+          ./znnlm build examples/hello_merge.zn hello_bin
+          readelf -l ./hello_bin | grep -q 'GNU_RELRO'
+          readelf -l ./hello_bin | grep -E 'GNU_STACK.*RW '
+          readelf -d ./hello_bin | grep -q 'BIND_NOW'
+          rm -f ./hello_bin
+          ./znnlm run examples/hello_merge.zn
