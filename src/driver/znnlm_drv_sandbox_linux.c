@@ -49,7 +49,7 @@ static void enforce_landlock_ro_minimal(void) {
         _exit(126);
     }
     const char *ro_paths[] = {
-        "/usr/lib", "/usr/lib64", "/lib", "/lib64",
+        ".znnlm-cache", "/usr/lib", "/usr/lib64", "/lib", "/lib64",
         "/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d",
         "/usr/share/vulkan", "/etc/vulkan", "/usr/share/glvnd", "/etc/OpenCL",
         "/dev/null", "/dev/urandom", "/dev/zero", "/dev/dri", "/dev/kgsl-3d0",
