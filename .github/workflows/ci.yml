@@ -210,7 +210,7 @@ jobs:
         run: |
           ./znnlm build examples/hello_merge.zn hello_bin
           readelf -l ./hello_bin | grep -q 'GNU_RELRO'
-          readelf -l ./hello_bin | grep -E 'GNU_STACK.*RW '
+          readelf -lW ./hello_bin | grep -E 'GNU_STACK.*RW '
           readelf -d ./hello_bin | grep -q 'BIND_NOW'
           rm -f ./hello_bin
           ./znnlm run examples/hello_merge.zn

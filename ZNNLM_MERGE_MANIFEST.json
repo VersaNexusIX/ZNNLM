@@ -2,7 +2,7 @@
   "name": "ZNNLM",
   "version": "1.1.0",
   "sha256": {
-    ".github/workflows/ci.yml": "7a045c67aac0450f7caf683d09cac65ab60dbcc91d1ad9eb5d7f02417d5f2946",
+    ".github/workflows/ci.yml": "be902e930b82643a5475aceff4ddd33d4a855ec409b1be40ffb9e0f6c6adf3ba",
     ".gitignore": "2f5654683534a851d9c5b112dfe3d2136277da1f25c21c20a9d14d7837a71219",
     "CHANGELOG.md": "4c71f79450041af21a5f42c5d03dec401920f2191ddd0e7d2a34ae932c25a582",
     "CODE_OF_CONDUCT.md": "1e35cdad1bc1a7a0b76db3d7f1072c768358e87d5c7672412ac17acebf939fd0",
