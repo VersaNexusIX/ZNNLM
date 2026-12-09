@@ -1,6 +1,6 @@
 # Contributing to ZNNLM
 
-Thank you for your interest in contributing to **ZNNLM** (`https://github.com/VersaNexusIX/ZNNLM`).
+Thank you for your interest in contributing to **ZNNLM** (`https://github.com/znnlm/ZNNLM`).
 
 ## Workflow
 
