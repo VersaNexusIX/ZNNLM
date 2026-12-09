@@ -2,27 +2,27 @@
 
   <defs>
     <style>
-      .bg { fill: #0B0D10; }
-      .card { fill: #12161C; stroke: #252B36; stroke-width: 1.2; }
-      .card-hi { fill: #14191F; stroke: #C6FF00; stroke-width: 1.6; }
-      .row-alt { fill: #10141A; }
-      .title { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif; font-size: 20px; font-weight: 700; fill: #F4F6F9; }
-      .subtitle { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 12px; font-weight: 500; fill: #8B95A5; }
-      .h3 { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #F4F6F9; }
+      .bg { fill: #FFFFFF; stroke: #E5E7EB; stroke-width: 1.2; }
+      .card { fill: #F8FAFC; stroke: #D1D5DB; stroke-width: 1.2; }
+      .card-hi { fill: #111317; stroke: #111317; stroke-width: 1.6; }
+      .row-alt { fill: #F4F6F8; }
+      .title { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif; font-size: 20px; font-weight: 700; fill: #111317; }
+      .subtitle { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 12px; font-weight: 500; fill: #4B5563; }
+      .h3 { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #111317; }
       .h3-lime { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #C6FF00; }
-      .body { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 11px; fill: #B4BDCB; }
-      .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; fill: #D8E0EA; }
-      .mono-lime { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; font-weight: 700; fill: #C6FF00; }
-      .mono-dim { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 10.5px; fill: #7D8796; }
-      .line { stroke: #2A313E; stroke-width: 1.5; fill: none; }
-      .line-lime { stroke: #C6FF00; stroke-width: 1.8; fill: none; }
-      .bar-bg { fill: #1B2029; }
-      .bar-gray { fill: #4A5568; }
+      .body { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 11px; fill: #374151; }
+      .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; fill: #1F2937; }
+      .mono-lime { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; font-weight: 700; fill: #111317; }
+      .mono-dim { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 10.5px; fill: #6B7280; }
+      .line { stroke: #D1D5DB; stroke-width: 1.5; fill: none; }
+      .line-lime { stroke: #111317; stroke-width: 1.8; fill: none; }
+      .bar-bg { fill: #E5E7EB; }
+      .bar-gray { fill: #4B5563; }
       .bar-lime { fill: #C6FF00; }
       .dot-lime { fill: #C6FF00; }
-      .dot-gray { fill: #64748B; }
+      .dot-gray { fill: #6B7280; }
       .badge-lime { fill: #C6FF00; }
-      .badge-txt { font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; fill: #0B0D10; }
+      .badge-txt { font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; fill: #111317; }
     </style>
     <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 10 5 L 0 9 z" fill="#4A5568"/>
@@ -50,21 +50,21 @@
 
   <rect x="296" y="96" width="250" height="196" rx="8" class="card-hi"/>
   <text x="312" y="122" class="h3-lime">SMT-LIB2 Proof Obligations</text>
-  <text x="312" y="148" class="mono">1. Precondition SAT check</text>
-  <text x="312" y="168" class="mono">2. Contract negation UNSAT</text>
-  <text x="312" y="188" class="mono">3. Exact bit-width overflow</text>
-  <text x="312" y="208" class="mono">4. Division / modulo != 0</text>
-  <text x="312" y="228" class="mono">5. math.Rational den != 0</text>
-  <text x="312" y="248" class="mono">6. gfx.Canvas 1..4096</text>
-  <text x="312" y="270" class="mono-dim">Sandboxed z3 -smt2 -T:10</text>
+  <text x="312" y="148" class="mono" style="fill:#F8FAFC;">1. Precondition SAT check</text>
+  <text x="312" y="168" class="mono" style="fill:#F8FAFC;">2. Contract negation UNSAT</text>
+  <text x="312" y="188" class="mono" style="fill:#F8FAFC;">3. Exact bit-width overflow</text>
+  <text x="312" y="208" class="mono" style="fill:#F8FAFC;">4. Division / modulo != 0</text>
+  <text x="312" y="228" class="mono" style="fill:#F8FAFC;">5. math.Rational den != 0</text>
+  <text x="312" y="248" class="mono" style="fill:#F8FAFC;">6. gfx.Canvas 1..4096</text>
+  <text x="312" y="270" class="mono-dim" style="fill:#9CA3AF;">Sandboxed z3 -smt2 -T:10</text>
 
   <line x1="546" y1="150" x2="610" y2="150" class="line-lime" marker-end="url(#arr-lime)"/>
   <line x1="546" y1="238" x2="610" y2="238" class="line" marker-end="url(#arr)"/>
 
   <rect x="610" y="96" width="474" height="90" rx="8" class="card-hi"/>
   <text x="628" y="124" class="h3-lime">UNSAT (Negation Impossible) -> PROVED</text>
-  <text x="628" y="148" class="body">No counterexample exists across the mathematical domain. Proceeds directly</text>
-  <text x="628" y="166" class="body">to Zig / Nim / C11 compilation with runtime contract guards still active.</text>
+  <text x="628" y="148" class="body" style="fill:#E5E7EB;">No counterexample exists across the mathematical domain. Proceeds directly</text>
+  <text x="628" y="166" class="body" style="fill:#E5E7EB;">to Zig / Nim / C11 compilation with runtime contract guards still active.</text>
 
   <rect x="610" y="202" width="474" height="90" rx="8" class="card"/>
   <text x="628" y="230" class="h3">SAT (Counterexample Found) or UNKNOWN -> REJECT</text>

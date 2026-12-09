@@ -1,5 +1,9 @@
 # ServerBreaker Extreme Benchmark (1-Core & 6-Core)
 
+<p align="center">
+  <img src="../../assets/znnlm-bench-telemetry.jpg" alt="ZNNLM ServerBreaker Extreme Benchmark Telemetry" width="100%">
+</p>
+
 [Documentation Hub](../README.md) | [Previous: 7-Domain Offline Benchmark Results](../07-benchmarks-and-ci/7-domain-offline-benchmark.md) | [Next: Domain Deep Dive: Cryptography and FinTech](../07-benchmarks-and-ci/domain-cryptography-and-fintech.md)
 
 **Section:** 07 Benchmarks and CI  

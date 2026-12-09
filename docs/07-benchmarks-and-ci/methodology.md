@@ -1,5 +1,9 @@
 # Benchmark Methodology and Parity Rules
 
+<p align="center">
+  <img src="../../assets/znnlm-bench-telemetry.jpg" alt="ZNNLM Benchmark Methodology" width="100%">
+</p>
+
 [Documentation Hub](../README.md) | [Previous: Purple Team Security Audit Playbook](../06-security-and-red-teaming/purple-team-audit-playbook.md) | [Next: 7-Domain Offline Benchmark Results](../07-benchmarks-and-ci/7-domain-offline-benchmark.md)
 
 **Section:** 07 Benchmarks and CI  

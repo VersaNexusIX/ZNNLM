@@ -2,27 +2,27 @@
 
   <defs>
     <style>
-      .bg { fill: #0B0D10; }
-      .card { fill: #12161C; stroke: #252B36; stroke-width: 1.2; }
-      .card-hi { fill: #14191F; stroke: #C6FF00; stroke-width: 1.6; }
-      .row-alt { fill: #10141A; }
-      .title { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif; font-size: 20px; font-weight: 700; fill: #F4F6F9; }
-      .subtitle { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 12px; font-weight: 500; fill: #8B95A5; }
-      .h3 { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #F4F6F9; }
+      .bg { fill: #FFFFFF; stroke: #E5E7EB; stroke-width: 1.2; }
+      .card { fill: #F8FAFC; stroke: #D1D5DB; stroke-width: 1.2; }
+      .card-hi { fill: #111317; stroke: #111317; stroke-width: 1.6; }
+      .row-alt { fill: #F4F6F8; }
+      .title { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif; font-size: 20px; font-weight: 700; fill: #111317; }
+      .subtitle { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 12px; font-weight: 500; fill: #4B5563; }
+      .h3 { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #111317; }
       .h3-lime { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #C6FF00; }
-      .body { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 11px; fill: #B4BDCB; }
-      .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; fill: #D8E0EA; }
-      .mono-lime { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; font-weight: 700; fill: #C6FF00; }
-      .mono-dim { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 10.5px; fill: #7D8796; }
-      .line { stroke: #2A313E; stroke-width: 1.5; fill: none; }
-      .line-lime { stroke: #C6FF00; stroke-width: 1.8; fill: none; }
-      .bar-bg { fill: #1B2029; }
-      .bar-gray { fill: #4A5568; }
+      .body { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 11px; fill: #374151; }
+      .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; fill: #1F2937; }
+      .mono-lime { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; font-weight: 700; fill: #111317; }
+      .mono-dim { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 10.5px; fill: #6B7280; }
+      .line { stroke: #D1D5DB; stroke-width: 1.5; fill: none; }
+      .line-lime { stroke: #111317; stroke-width: 1.8; fill: none; }
+      .bar-bg { fill: #E5E7EB; }
+      .bar-gray { fill: #4B5563; }
       .bar-lime { fill: #C6FF00; }
       .dot-lime { fill: #C6FF00; }
-      .dot-gray { fill: #64748B; }
+      .dot-gray { fill: #6B7280; }
       .badge-lime { fill: #C6FF00; }
-      .badge-txt { font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; fill: #0B0D10; }
+      .badge-txt { font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; fill: #111317; }
     </style>
     <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 10 5 L 0 9 z" fill="#4A5568"/>
@@ -38,7 +38,7 @@
 
   <rect x="36" y="94" width="245" height="62" rx="6" class="card-hi"/>
   <text x="52" y="118" class="mono-lime">znnlm_drv_core.h</text>
-  <text x="52" y="140" class="body">Shared types, ANSI palette, APIs</text>
+  <text x="52" y="140" class="body" style="fill:#E5E7EB;">Shared types, ANSI palette, APIs</text>
 
   <rect x="302" y="94" width="245" height="62" rx="6" class="card"/>
   <text x="318" y="118" class="mono">znnlm_drv_cli.c</text>
@@ -50,7 +50,7 @@
 
   <rect x="834" y="94" width="250" height="62" rx="6" class="card-hi"/>
   <text x="850" y="118" class="mono-lime">znnlm_drv_z3.c</text>
-  <text x="850" y="140" class="body">SMT-LIB2 solver &amp; lib axioms</text>
+  <text x="850" y="140" class="body" style="fill:#E5E7EB;">SMT-LIB2 solver &amp; lib axioms</text>
 
   <rect x="36" y="172" width="245" height="62" rx="6" class="card"/>
   <text x="52" y="196" class="mono">znnlm_drv_secscan.c</text>

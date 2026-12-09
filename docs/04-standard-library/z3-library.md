@@ -1,5 +1,9 @@
 # use z3: Native SMT Solver API
 
+<p align="center">
+  <img src="../../assets/znnlm-stdlib-modules.jpg" alt="ZNNLM Five Installed System Libraries" width="100%">
+</p>
+
 [Documentation Hub](../README.md) | [Previous: use gfx: Native 2D and 3D Software Renderer](../04-standard-library/gfx-library.md) | [Next: Compiler Pipeline Architecture](../05-architecture/compiler-pipeline.md)
 
 **Section:** 04 Standard Library  

@@ -1,5 +1,9 @@
 # Vulkan SPIR-V Compute Pipeline Guide
 
+<p align="center">
+  <img src="../../assets/znnlm-gpu-compute.jpg" alt="ZNNLM Vulkan Compute Architecture" width="100%">
+</p>
+
 [Documentation Hub](../README.md) | [Previous: Z3 Strict Mode vs. Relaxed Mode](../03-z3-formal-verification/strict-vs-relaxed-mode.md) | [Next: Private Staging and TOCTOU Defense](../05-architecture/staging-and-toctou-defense.md)
 
 **Section:** 04 Standard Library  

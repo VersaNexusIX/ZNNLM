@@ -1,5 +1,9 @@
 # use math: Scientific and Exact Math
 
+<p align="center">
+  <img src="../../assets/znnlm-stdlib-modules.jpg" alt="ZNNLM Five Installed System Libraries" width="100%">
+</p>
+
 [Documentation Hub](../README.md) | [Previous: use sys: System Primitives](../04-standard-library/sys-library.md) | [Next: use gpu: SIMD, ThreadPool, and Vulkan Compute](../04-standard-library/gpu-library.md)
 
 **Section:** 04 Standard Library  

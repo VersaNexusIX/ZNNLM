@@ -1,5 +1,9 @@
 # 7-Domain Offline Benchmark Results
 
+<p align="center">
+  <img src="../../assets/znnlm-bench-telemetry.jpg" alt="ZNNLM 7-Domain Benchmark Telemetry Monoliths" width="100%">
+</p>
+
 [Documentation Hub](../README.md) | [Previous: Benchmark Methodology and Parity Rules](../07-benchmarks-and-ci/methodology.md) | [Next: ServerBreaker Extreme Benchmark (1-Core & 6-Core)](../07-benchmarks-and-ci/serverbreaker-extreme-benchmark.md)
 
 **Section:** 07 Benchmarks and CI  

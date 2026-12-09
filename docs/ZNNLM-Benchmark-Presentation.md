@@ -1,6 +1,10 @@
 # ZNNLM 1.1.0 Executive Benchmark Presentation
 
 <p align="center">
+  <img src="../assets/znnlm-bench-telemetry.jpg" alt="ZNNLM Benchmark Presentation" width="100%">
+</p>
+
+<p align="center">
   <img src="../assets/znnlm-logo.jpg" alt="ZNNLM Monogram" width="96">
 </p>
 

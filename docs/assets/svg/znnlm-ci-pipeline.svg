@@ -2,27 +2,27 @@
 
   <defs>
     <style>
-      .bg { fill: #0B0D10; }
-      .card { fill: #12161C; stroke: #252B36; stroke-width: 1.2; }
-      .card-hi { fill: #14191F; stroke: #C6FF00; stroke-width: 1.6; }
-      .row-alt { fill: #10141A; }
-      .title { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif; font-size: 20px; font-weight: 700; fill: #F4F6F9; }
-      .subtitle { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 12px; font-weight: 500; fill: #8B95A5; }
-      .h3 { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #F4F6F9; }
+      .bg { fill: #FFFFFF; stroke: #E5E7EB; stroke-width: 1.2; }
+      .card { fill: #F8FAFC; stroke: #D1D5DB; stroke-width: 1.2; }
+      .card-hi { fill: #111317; stroke: #111317; stroke-width: 1.6; }
+      .row-alt { fill: #F4F6F8; }
+      .title { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif; font-size: 20px; font-weight: 700; fill: #111317; }
+      .subtitle { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 12px; font-weight: 500; fill: #4B5563; }
+      .h3 { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #111317; }
       .h3-lime { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 13px; font-weight: 700; fill: #C6FF00; }
-      .body { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 11px; fill: #B4BDCB; }
-      .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; fill: #D8E0EA; }
-      .mono-lime { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; font-weight: 700; fill: #C6FF00; }
-      .mono-dim { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 10.5px; fill: #7D8796; }
-      .line { stroke: #2A313E; stroke-width: 1.5; fill: none; }
-      .line-lime { stroke: #C6FF00; stroke-width: 1.8; fill: none; }
-      .bar-bg { fill: #1B2029; }
-      .bar-gray { fill: #4A5568; }
+      .body { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; font-size: 11px; fill: #374151; }
+      .mono { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; fill: #1F2937; }
+      .mono-lime { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 11px; font-weight: 700; fill: #111317; }
+      .mono-dim { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 10.5px; fill: #6B7280; }
+      .line { stroke: #D1D5DB; stroke-width: 1.5; fill: none; }
+      .line-lime { stroke: #111317; stroke-width: 1.8; fill: none; }
+      .bar-bg { fill: #E5E7EB; }
+      .bar-gray { fill: #4B5563; }
       .bar-lime { fill: #C6FF00; }
       .dot-lime { fill: #C6FF00; }
-      .dot-gray { fill: #64748B; }
+      .dot-gray { fill: #6B7280; }
       .badge-lime { fill: #C6FF00; }
-      .badge-txt { font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; fill: #0B0D10; }
+      .badge-txt { font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; fill: #111317; }
     </style>
     <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 10 5 L 0 9 z" fill="#4A5568"/>
@@ -38,9 +38,9 @@
 
   <rect x="36" y="96" width="194" height="120" rx="8" class="card-hi"/>
   <text x="52" y="122" class="h3-lime">1. Manifest Gate</text>
-  <text x="52" y="146" class="body">60/60 SHA-256 check</text>
-  <text x="52" y="166" class="body">Zero raw NUL bytes</text>
-  <text x="52" y="186" class="body">Pinned action commit</text>
+  <text x="52" y="146" class="body" style="fill:#E5E7EB;">60/60 SHA-256 check</text>
+  <text x="52" y="166" class="body" style="fill:#E5E7EB;">Zero raw NUL bytes</text>
+  <text x="52" y="186" class="body" style="fill:#E5E7EB;">Pinned action commit</text>
 
   <line x1="230" y1="156" x2="262" y2="156" class="line-lime" marker-end="url(#arr-lime)"/>
 
@@ -54,9 +54,9 @@
 
   <rect x="488" y="96" width="194" height="120" rx="8" class="card-hi"/>
   <text x="504" y="122" class="h3-lime">3. Red Team Suite</text>
-  <text x="504" y="146" class="body">48 Zig attack payloads</text>
-  <text x="504" y="166" class="body">43 Nim bypass payloads</text>
-  <text x="504" y="186" class="body">LD_PROFILE rejection</text>
+  <text x="504" y="146" class="body" style="fill:#E5E7EB;">48 Zig attack payloads</text>
+  <text x="504" y="166" class="body" style="fill:#E5E7EB;">43 Nim bypass payloads</text>
+  <text x="504" y="186" class="body" style="fill:#E5E7EB;">LD_PROFILE rejection</text>
 
   <line x1="682" y1="156" x2="714" y2="156" class="line" marker-end="url(#arr)"/>
 

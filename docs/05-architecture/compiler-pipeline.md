@@ -1,5 +1,9 @@
 # Compiler Pipeline Architecture
 
+<p align="center">
+  <img src="../../assets/znnlm-pipeline.jpg" alt="ZNNLM Four-Stage Modular Pipeline" width="100%">
+</p>
+
 [Documentation Hub](../README.md) | [Previous: use z3: Native SMT Solver API](../04-standard-library/z3-library.md) | [Next: Modular Driver Design (src/driver/)](../05-architecture/modular-driver-design.md)
 
 **Section:** 05 Architecture  

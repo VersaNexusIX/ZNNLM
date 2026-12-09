@@ -1,6 +1,10 @@
 # ZNNLM 1.1.0 Documentation Portal
 
 <p align="center">
+  <img src="../assets/znnlm-org-hero.jpg" alt="ZNNLM Dual-Language Monolith" width="100%">
+</p>
+
+<p align="center">
   <img src="assets/svg/znnlm-architecture-flow.svg" alt="ZNNLM 1.1.0 Architecture Flow" width="100%">
 </p>
 

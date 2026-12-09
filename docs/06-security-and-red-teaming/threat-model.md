@@ -1,5 +1,9 @@
 # Security Threat Model
 
+<p align="center">
+  <img src="../../assets/znnlm-sandbox-vault.jpg" alt="ZNNLM Concentric Security Architecture" width="100%">
+</p>
+
 [Documentation Hub](../README.md) | [Previous: Heterogeneous GPU ExecutionPlanner](../05-architecture/gpu-execution-planner.md) | [Next: Static Security Scanner Rules](../06-security-and-red-teaming/security-scanner-rules.md)
 
 **Section:** 06 Security and Red Teaming  

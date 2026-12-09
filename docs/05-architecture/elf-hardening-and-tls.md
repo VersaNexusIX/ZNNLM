@@ -1,5 +1,9 @@
 # ELF Binary Hardening and 64B PT_TLS
 
+<p align="center">
+  <img src="../../assets/znnlm-sandbox-vault.jpg" alt="ZNNLM Hardened ELF and Sandbox Vault" width="100%">
+</p>
+
 [Documentation Hub](../README.md) | [Previous: Embedded Zig1 Single-Binary Mode](../05-architecture/embedded-zig-single-binary.md) | [Next: Heterogeneous GPU ExecutionPlanner](../05-architecture/gpu-execution-planner.md)
 
 **Section:** 05 Architecture  

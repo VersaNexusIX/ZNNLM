@@ -1,5 +1,9 @@
 # Modular Driver Design (src/driver/)
 
+<p align="center">
+  <img src="../../assets/znnlm-ecosystem-grid.jpg" alt="ZNNLM Modular Driver Architecture" width="100%">
+</p>
+
 [Documentation Hub](../README.md) | [Previous: Compiler Pipeline Architecture](../05-architecture/compiler-pipeline.md) | [Next: Zero-Zig Native C11 Backend](../05-architecture/c11-fallback-backend.md)
 
 **Section:** 05 Architecture  

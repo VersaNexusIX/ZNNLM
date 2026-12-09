@@ -1,5 +1,9 @@
 # use sys: System Primitives
 
+<p align="center">
+  <img src="../../assets/znnlm-stdlib-modules.jpg" alt="ZNNLM Five Installed System Libraries" width="100%">
+</p>
+
 [Documentation Hub](../README.md) | [Previous: Standard Library Overview](../04-standard-library/overview.md) | [Next: use math: Scientific and Exact Math](../04-standard-library/math-library.md)
 
 **Section:** 04 Standard Library  

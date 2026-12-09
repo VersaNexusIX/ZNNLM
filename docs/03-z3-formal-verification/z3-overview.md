@@ -1,5 +1,9 @@
 # Z3 SMT Solver Overview
 
+<p align="center">
+  <img src="../../assets/znnlm-z3-soundness.jpg" alt="ZNNLM Z3 Formal Verification Lattice" width="100%">
+</p>
+
 [Documentation Hub](../README.md) | [Previous: Migration Guide: 1.0.x to 1.1.0](../02-language/migration-guide.md) | [Next: SMT-LIB2 Translation Rules](../03-z3-formal-verification/smt-lib2-translation.md)
 
 **Section:** 03 Z3 Formal Verification  

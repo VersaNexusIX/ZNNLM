@@ -1,5 +1,9 @@
 # use gpu: SIMD, ThreadPool, and Vulkan Compute
 
+<p align="center">
+  <img src="../../assets/znnlm-gpu-compute.jpg" alt="ZNNLM Parallel GPU Compute Monolith" width="100%">
+</p>
+
 [Documentation Hub](../README.md) | [Previous: use math: Scientific and Exact Math](../04-standard-library/math-library.md) | [Next: use gfx: Native 2D and 3D Software Renderer](../04-standard-library/gfx-library.md)
 
 **Section:** 04 Standard Library  

@@ -1,5 +1,9 @@
 # use gfx: Native 2D and 3D Software Renderer
 
+<p align="center">
+  <img src="../../assets/znnlm-stdlib-modules.jpg" alt="ZNNLM Five Installed System Libraries" width="100%">
+</p>
+
 [Documentation Hub](../README.md) | [Previous: use gpu: SIMD, ThreadPool, and Vulkan Compute](../04-standard-library/gpu-library.md) | [Next: use z3: Native SMT Solver API](../04-standard-library/z3-library.md)
 
 **Section:** 04 Standard Library  
